@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskFlow</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>TaskFlow</h1>
+    <p class="sub">AWS DevOps Real-Time Project &middot; demo app</p>
+    <p class="status" id="api-status">Checking the API&hellip;</p>
+  </header>
+
+  <main>
+    <form id="new-task" autocomplete="off">
+      <input id="title" name="title" maxlength="120" placeholder="What needs doing?" required>
+      <input id="description" name="description" maxlength="1000" placeholder="Details (optional)">
+      <button type="submit">Add task</button>
+    </form>
+
+    <section class="board">
+      <div class="column" data-status="TODO"><h2>To do</h2><ul></ul></div>
+      <div class="column" data-status="IN_PROGRESS"><h2>In progress</h2><ul></ul></div>
+      <div class="column" data-status="DONE"><h2>Done</h2><ul></ul></div>
+    </section>
+  </main>
+
+  <footer>Static site: nginx locally, S3 + CloudFront in chapter 13.</footer>
+  <script src="app.js"></script>
+</body>
+</html>

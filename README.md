@@ -31,7 +31,7 @@ would: infrastructure as code, a self-managed GitLab, a secure pipeline, EKS wit
 | 1 | The map | [watch](https://youtu.be/79ff1srxSKo) | (video only) | `ch01-the-map` | - |
 | 2 | An account you can trust | coming soon | [ch02-account](docs/chapters/ch02-account.md) | `ch02-account` | `cloudformation/account-baseline.yaml`, `scripts/ch02-*` |
 | 3 | Network as code | coming soon | [ch03-network](docs/chapters/ch03-network.md) | `ch03-network` | `cloudformation/bootstrap.yaml`, `terraform/` |
-| 4 | The app | coming soon | | | Spring Boot app, tests, container image |
+| 4 | The app | coming soon | [ch04-app](docs/chapters/ch04-app.md) | `ch04-app` | `app/`, `frontend/`, `local-lab/` |
 | 5 | Our own GitLab server | | | | Terraform + Ansible |
 | 6 | Gitaly, backups and central runners | | | | |
 | 7 | The first pipeline | | | | GitLab CI |

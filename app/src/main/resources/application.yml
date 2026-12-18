@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: taskflow
+  datasource:
+    url: jdbc:h2:mem:taskflow;DB_CLOSE_DELAY=-1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update        # chapter 10 replaces this with Flyway migrations on PostgreSQL
+
+server:
+  port: 8080
+  shutdown: graceful          # finish in-flight requests when Kubernetes stops the pod
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true         # /actuator/health/liveness and /readiness, used by Kubernetes in chapter 11
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: taskflow
+    version: "@project.version@"
