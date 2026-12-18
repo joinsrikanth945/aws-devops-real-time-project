@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars (ignored by git) and adjust.
+project    = "awsdp"
+region     = "eu-north-1"
+vpc_cidr   = "10.20.0.0/16"
+enable_nat = false # true only while recording chapters that need it; ~$0.045/hour plus data

@@ -1,0 +1,248 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AWS DevOps Real-Time Project - Chapter 2. Account baseline: CloudTrail (this region + global
+  services) and AWS Config (a small, cheap set of resource types and rules). The monthly budget is
+  created by the deploy script with the AWS CLI (CloudFormation's budget type isn't offered in every Region). Works in accounts from AWS's new sign-up (one home region) and classic accounts.
+
+Parameters:
+  Project:
+    Type: String
+    Default: awsdp
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+    Description: Short project name, used in resource names and the Project tag.
+  MultiRegionTrail:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      true records every region (classic accounts). Accounts from AWS's new sign-up have one home
+      region and don't support multi-Region trails, so the default is false.
+  LogRetentionDays:
+    Type: Number
+    Default: 90
+    MinValue: 7
+    Description: Days to keep CloudTrail and Config files in the logs bucket.
+
+Resources:
+  # ---------------------------------------------------------------- logs bucket (CloudTrail + Config)
+  LogsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain          # audit logs outlive the stack; chapter 16 empties and deletes it
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${Project}-audit-logs-${AWS::AccountId}-${AWS::Region}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-logs
+            Status: Enabled
+            ExpirationInDays: !Ref LogRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Chapter
+          Value: "02"
+
+  LogsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LogsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt LogsBucket.Arn
+              - !Sub "${LogsBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+          - Sid: CloudTrailAclCheck
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: s3:GetBucketAcl
+            Resource: !GetAtt LogsBucket.Arn
+            Condition:
+              StringEquals:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/${Project}-trail"
+          - Sid: CloudTrailWrite
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub "${LogsBucket.Arn}/cloudtrail/AWSLogs/${AWS::AccountId}/*"
+            Condition:
+              StringEquals:
+                s3:x-amz-acl: bucket-owner-full-control
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/${Project}-trail"
+          - Sid: ConfigAclCheck
+            Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action:
+              - s3:GetBucketAcl
+              - s3:ListBucket
+            Resource: !GetAtt LogsBucket.Arn
+            Condition:
+              StringEquals:
+                AWS:SourceAccount: !Ref AWS::AccountId
+          - Sid: ConfigWrite
+            Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub "${LogsBucket.Arn}/config/AWSLogs/${AWS::AccountId}/Config/*"
+            Condition:
+              StringEquals:
+                s3:x-amz-acl: bucket-owner-full-control
+                AWS:SourceAccount: !Ref AWS::AccountId
+
+  # ---------------------------------------------------------------- CloudTrail
+  Trail:
+    Type: AWS::CloudTrail::Trail
+    DependsOn: LogsBucketPolicy
+    Properties:
+      TrailName: !Sub "${Project}-trail"
+      S3BucketName: !Ref LogsBucket
+      S3KeyPrefix: cloudtrail
+      IsLogging: true
+      IsMultiRegionTrail: !Ref MultiRegionTrail
+      IncludeGlobalServiceEvents: true
+      EnableLogFileValidation: true
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+
+  # ---------------------------------------------------------------- AWS Config
+  ConfigRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${Project}-config-recorder"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWS_ConfigRole"
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+
+  ConfigRecorder:
+    Type: AWS::Config::ConfigurationRecorder
+    Properties:
+      Name: !Sub "${Project}-recorder"
+      RoleARN: !GetAtt ConfigRole.Arn
+      RecordingGroup:
+        # Recording everything costs money on a busy lab (EKS creates many items).
+        # These types are enough for the rules below and for the drift demo in chapter 3.
+        AllSupported: false
+        IncludeGlobalResourceTypes: false
+        RecordingStrategy:
+          UseOnly: INCLUSION_BY_RESOURCE_TYPES
+        ResourceTypes:
+          - AWS::S3::Bucket
+          - AWS::EC2::SecurityGroup
+          - AWS::EC2::Instance
+          - AWS::RDS::DBInstance
+
+  ConfigDeliveryChannel:
+    Type: AWS::Config::DeliveryChannel
+    DependsOn: LogsBucketPolicy
+    Properties:
+      Name: !Sub "${Project}-delivery"
+      S3BucketName: !Ref LogsBucket
+      S3KeyPrefix: config
+      ConfigSnapshotDeliveryProperties:
+        DeliveryFrequency: TwentyFour_Hours
+
+  RuleS3NoPublicRead:
+    Type: AWS::Config::ConfigRule
+    DependsOn: [ConfigRecorder, ConfigDeliveryChannel]
+    Properties:
+      ConfigRuleName: !Sub "${Project}-s3-no-public-read"
+      Source:
+        Owner: AWS
+        SourceIdentifier: S3_BUCKET_PUBLIC_READ_PROHIBITED
+      Scope:
+        ComplianceResourceTypes: [AWS::S3::Bucket]
+
+  RuleS3Encrypted:
+    Type: AWS::Config::ConfigRule
+    DependsOn: [ConfigRecorder, ConfigDeliveryChannel]
+    Properties:
+      ConfigRuleName: !Sub "${Project}-s3-encrypted"
+      Source:
+        Owner: AWS
+        SourceIdentifier: S3_BUCKET_SERVER_SIDE_ENCRYPTION_ENABLED
+      Scope:
+        ComplianceResourceTypes: [AWS::S3::Bucket]
+
+  RuleNoOpenSsh:
+    Type: AWS::Config::ConfigRule
+    DependsOn: [ConfigRecorder, ConfigDeliveryChannel]
+    Properties:
+      ConfigRuleName: !Sub "${Project}-no-open-ssh"
+      Source:
+        Owner: AWS
+        SourceIdentifier: INCOMING_SSH_DISABLED
+      Scope:
+        ComplianceResourceTypes: [AWS::EC2::SecurityGroup]
+
+  RuleRequiredTags:
+    Type: AWS::Config::ConfigRule
+    DependsOn: [ConfigRecorder, ConfigDeliveryChannel]
+    Properties:
+      ConfigRuleName: !Sub "${Project}-required-tags"
+      InputParameters:
+        tag1Key: Project
+      Source:
+        Owner: AWS
+        SourceIdentifier: REQUIRED_TAGS
+      Scope:
+        ComplianceResourceTypes:
+          - AWS::S3::Bucket
+          - AWS::EC2::Instance
+          - AWS::EC2::SecurityGroup
+          - AWS::RDS::DBInstance
+
+  RuleCloudTrailEnabled:
+    Type: AWS::Config::ConfigRule
+    DependsOn: [ConfigRecorder, ConfigDeliveryChannel, Trail]
+    Properties:
+      ConfigRuleName: !Sub "${Project}-cloudtrail-enabled"
+      MaximumExecutionFrequency: TwentyFour_Hours
+      Source:
+        Owner: AWS
+        SourceIdentifier: CLOUD_TRAIL_ENABLED
+
+Outputs:
+  LogsBucketName:
+    Description: Bucket that holds CloudTrail and Config files.
+    Value: !Ref LogsBucket
+    Export:
+      Name: !Sub "${Project}-audit-logs-bucket"
+  TrailArn:
+    Value: !GetAtt Trail.Arn

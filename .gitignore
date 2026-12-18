@@ -1,0 +1,37 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+terraform.tfvars
+backend.hcl
+.terraform.lock.hcl.bak
+
+# Java / Maven
+app/target/
+*.class
+
+# Editors and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Secrets never go in git
+*.pem
+*.key
+.env
+
+# Private: channel and recording notes (not part of the course)
+docs/chapter-process.md
+docs/youtube/
+scripts/ch02-shots.ps1
+
+# Not published yet: added when the chapter has been run and recorded (remove these lines then)
+app/
+frontend/
+local-lab/
+docs/chapters/ch04-app.md

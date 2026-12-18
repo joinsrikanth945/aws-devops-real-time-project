@@ -1,0 +1,148 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AWS DevOps Real-Time Project - Chapter 3. Bootstrap: the bucket that holds Terraform state,
+  and a lab artifacts bucket (VPC flow logs now, backups later). Created with CloudFormation because
+  Terraform needs its state bucket to exist before it can run.
+
+Parameters:
+  Project:
+    Type: String
+    Default: awsdp
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+  ArtifactRetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Days to keep files in the lab artifacts bucket (changed in the change-set demo).
+
+Resources:
+  TfStateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain          # losing state means Terraform forgets what it built
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${Project}-tfstate-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled             # every state change can be rolled back
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-state-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Chapter
+          Value: "03"
+
+  TfStateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref TfStateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt TfStateBucket.Arn
+              - !Sub "${TfStateBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  ArtifactsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketName: !Sub "${Project}-lab-artifacts-${AWS::AccountId}-${AWS::Region}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-lab-files
+            Status: Enabled
+            ExpirationInDays: !Ref ArtifactRetentionDays
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Chapter
+          Value: "03"
+
+  ArtifactsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArtifactsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt ArtifactsBucket.Arn
+              - !Sub "${ArtifactsBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+          - Sid: FlowLogsAclCheck
+            Effect: Allow
+            Principal:
+              Service: delivery.logs.amazonaws.com
+            Action: s3:GetBucketAcl
+            Resource: !GetAtt ArtifactsBucket.Arn
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Sid: FlowLogsWrite
+            Effect: Allow
+            Principal:
+              Service: delivery.logs.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub "${ArtifactsBucket.Arn}/vpc-flow-logs/AWSLogs/${AWS::AccountId}/*"
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                s3:x-amz-acl: bucket-owner-full-control
+
+Outputs:
+  TfStateBucketName:
+    Description: Terraform remote state bucket (Terraform reads this in its backend config).
+    Value: !Ref TfStateBucket
+    Export:
+      Name: !Sub "${Project}-tfstate-bucket"
+  ArtifactsBucketName:
+    Description: Lab artifacts bucket (Terraform reads this export for VPC flow logs).
+    Value: !Ref ArtifactsBucket
+    Export:
+      Name: !Sub "${Project}-artifacts-bucket"
+  ArtifactsBucketArn:
+    Value: !GetAtt ArtifactsBucket.Arn
+    Export:
+      Name: !Sub "${Project}-artifacts-bucket-arn"
