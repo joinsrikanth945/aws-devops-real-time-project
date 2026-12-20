@@ -57,7 +57,9 @@
 
 - name: Register with GitLab (token read from SSM Parameter Store, never shown)
   ansible.builtin.command:
-    argv:
+    argv: "{{ gitlab_runner_register_args + (['--docker-privileged'] if gitlab_runner_privileged | bool else []) }}"
+  vars:
+    gitlab_runner_register_args:
       - gitlab-runner
       - register
       - --non-interactive

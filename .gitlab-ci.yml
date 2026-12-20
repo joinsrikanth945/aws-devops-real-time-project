@@ -1,0 +1,63 @@
+# TaskFlow pipeline (chapter 7). GitLab reads this file on every push.
+#   build -> test -> image      Each stage starts only when the one before it passed.
+include:
+  - local: ci/templates/maven.yml      # the reusable ".maven" job template
+
+stages:
+  - build
+  - test
+  - image
+
+# One pipeline per change: merge requests get a merge-request pipeline, branches without an open MR
+# get a branch pipeline (never both for the same push).
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+compile:
+  extends: .maven
+  stage: build
+  script:
+    - mvn $MAVEN_CLI_OPTS -f app/pom.xml compile
+
+tests:
+  extends: .maven
+  stage: test
+  script:
+    - mvn $MAVEN_CLI_OPTS -f app/pom.xml verify      # unit + API tests, then the jar
+  artifacts:
+    when: always                                     # keep the test report even when a test fails
+    paths:
+      - app/target/taskflow.jar
+    reports:
+      junit: app/target/surefire-reports/TEST-*.xml  # shown in GitLab's "Tests" tab
+    expire_in: 1 week
+
+image:
+  stage: image
+  image: docker:27
+  services:
+    - name: docker:27-dind                           # Docker-in-Docker: a Docker engine just for this job
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""                           # lab: plain TCP inside the job's private network
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH    # images only from main, never from branches or MRs
+  script:
+    - docker build -t taskflow-api:$CI_COMMIT_SHORT_SHA app
+    - docker image ls taskflow-api
+    - docker run -d --name api taskflow-api:$CI_COMMIT_SHORT_SHA
+    # Smoke test: wait for the image's own HEALTHCHECK (readiness) to report healthy.
+    - |
+      for i in $(seq 1 30); do
+        status=$(docker inspect --format '{{.State.Health.Status}}' api)
+        echo "health: $status"
+        [ "$status" = "healthy" ] && exit 0
+        sleep 5
+      done
+      docker logs api
+      exit 1

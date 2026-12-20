@@ -1,0 +1,13 @@
+# Reusable template: every Maven job "extends: .maven" instead of repeating this.
+# A job name starting with a dot is hidden: it never runs on its own.
+.maven:
+  image: maven:3.9-eclipse-temurin-21
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"   # keep downloads inside the project folder...
+    MAVEN_CLI_OPTS: "--batch-mode --no-transfer-progress"
+  cache:
+    key:
+      files:
+        - app/pom.xml                    # ...and reuse them until pom.xml changes
+    paths:
+      - .m2/repository

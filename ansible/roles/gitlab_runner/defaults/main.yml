@@ -3,5 +3,9 @@
 gitlab_runner_token_parameter: /gitlab/awsdp/runner-token   # names may not start with "aws" or "ssm" (reserved by AWS)
 gitlab_runner_name: awsdp-central-runner
 gitlab_runner_default_image: alpine:3.20   # used when a job doesn't name an image
-gitlab_runner_concurrent: 2                # jobs at the same time (t3.small: keep it small)
+gitlab_runner_concurrent: 1                # jobs at the same time: one, so Maven and Docker builds never fight over memory
 gitlab_runner_region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') | default('eu-north-1', true) }}"
+# Chapter 7: jobs may build images with Docker-in-Docker (docker:dind), which needs privileged containers.
+# Privileged = the job container has full access to the runner server. Acceptable on a runner that only
+# builds our own code; chapter 9 discusses safer options.
+gitlab_runner_privileged: true
