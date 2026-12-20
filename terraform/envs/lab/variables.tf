@@ -19,3 +19,55 @@ variable "enable_nat" {
   type        = bool
   default     = false
 }
+
+variable "enable_gitlab" {
+  description = "Chapter 5: create the GitLab server. Costs money every hour; needs enable_nat = true."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_gitlab || var.enable_nat
+    error_message = "enable_gitlab = true needs enable_nat = true: the private server downloads GitLab and reaches SSM through the NAT gateway."
+  }
+}
+
+variable "gitlab_instance_type" {
+  description = "m7i-flex.large: 2 vCPU, 8 GiB, Free-plan eligible. GitLab needs about 8 GB of memory."
+  type        = string
+  default     = "m7i-flex.large"
+}
+
+# ---------------------------------------------------------------- chapter 6
+variable "gitlab_data_disk_gb" {
+  description = "Chapter 6: separate encrypted disk for Gitaly (repositories). 0 = none."
+  type        = number
+  default     = 0
+}
+
+variable "enable_backups" {
+  description = "Chapter 6: let the GitLab server write backups to the bootstrap stack's backup bucket."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_backups || var.enable_gitlab
+    error_message = "enable_backups = true needs enable_gitlab = true."
+  }
+}
+
+variable "enable_runner" {
+  description = "Chapter 6: create the central GitLab Runner server (t3.small, ~$0.02/hour)."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_runner || var.enable_gitlab
+    error_message = "enable_runner = true needs enable_gitlab = true (the runner registers with GitLab)."
+  }
+}
+
+variable "runner_instance_type" {
+  description = "t3.small: Free-plan eligible, enough for small Docker jobs."
+  type        = string
+  default     = "t3.small"
+}

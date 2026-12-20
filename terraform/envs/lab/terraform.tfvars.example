@@ -2,4 +2,12 @@
 project    = "awsdp"
 region     = "eu-north-1"
 vpc_cidr   = "10.20.0.0/16"
-enable_nat = false # true only while recording chapters that need it; ~$0.045/hour plus data
+enable_nat = false # true only while recording chapters that need it; ~$0.05/hour plus data
+
+# Chapter 5: the GitLab server (m7i-flex.large, ~$0.10/hour). Needs enable_nat = true.
+enable_gitlab = false
+
+# Chapter 6: Gitaly data disk, backups to S3, central runner (t3.small, ~$0.02/hour).
+gitlab_data_disk_gb = 0     # 20 in chapter 6
+enable_backups      = false # true in chapter 6 (after the bootstrap stack has the backup bucket)
+enable_runner       = false # true in chapter 6

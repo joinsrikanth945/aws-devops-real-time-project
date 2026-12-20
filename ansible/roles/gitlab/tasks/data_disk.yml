@@ -1,0 +1,49 @@
+# On Nitro servers an EBS volume appears as /dev/nvmeXn1, in no fixed order.
+# The stable name contains the volume ID, so we use that instead of guessing the device.
+- name: Wait for the data disk to appear
+  ansible.builtin.wait_for:
+    path: "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_{{ gitlab_data_volume_id | replace('-', '') }}"
+    timeout: 120
+
+- name: Set the data disk path
+  ansible.builtin.set_fact:
+    gitlab_data_device: "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_{{ gitlab_data_volume_id | replace('-', '') }}"
+
+- name: Check whether the disk already has a filesystem
+  ansible.builtin.command: blkid -o value -s TYPE {{ gitlab_data_device }}
+  register: gitlab_data_fstype
+  changed_when: false
+  failed_when: gitlab_data_fstype.rc not in [0, 2]   # 2 = no filesystem yet
+
+- name: Create a filesystem (only on a brand-new, empty disk)
+  ansible.builtin.command: mkfs.ext4 -L gitaly-data {{ gitlab_data_device }}
+  when: gitlab_data_fstype.stdout | length == 0
+  changed_when: true
+
+- name: Read the filesystem's UUID (stable across restarts)
+  ansible.builtin.command: blkid -o value -s UUID {{ gitlab_data_device }}
+  register: gitlab_data_uuid
+  changed_when: false
+
+- name: Create the mount point
+  ansible.builtin.file:
+    path: "{{ gitlab_data_mount }}"
+    state: directory
+    mode: "0755"
+
+- name: Mount the disk at every start (nofail = the server still boots if the disk is missing)
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "\\s{{ gitlab_data_mount }}\\s"
+    line: "UUID={{ gitlab_data_uuid.stdout }} {{ gitlab_data_mount }} ext4 defaults,nofail 0 2"
+
+- name: Check whether it is mounted now
+  ansible.builtin.command: findmnt --noheadings {{ gitlab_data_mount }}
+  register: gitlab_data_mounted
+  changed_when: false
+  failed_when: false
+
+- name: Mount it now (fstab is managed above; the mount module would need the extra ansible.posix collection)
+  ansible.builtin.command: mount {{ gitlab_data_mount }}  # noqa: command-instead-of-module
+  when: gitlab_data_mounted.rc != 0
+  changed_when: true

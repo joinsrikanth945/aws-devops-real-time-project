@@ -1,0 +1,7 @@
+# The runner authentication token (glrt-...) is created in GitLab and stored as an encrypted SSM parameter.
+# Ansible reads it on your computer at run time: it is never in a file, in Git or on screen.
+gitlab_runner_token_parameter: /gitlab/awsdp/runner-token   # names may not start with "aws" or "ssm" (reserved by AWS)
+gitlab_runner_name: awsdp-central-runner
+gitlab_runner_default_image: alpine:3.20   # used when a job doesn't name an image
+gitlab_runner_concurrent: 2                # jobs at the same time (t3.small: keep it small)
+gitlab_runner_region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') | default('eu-north-1', true) }}"

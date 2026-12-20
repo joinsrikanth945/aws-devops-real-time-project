@@ -29,11 +29,11 @@ would: infrastructure as code, a self-managed GitLab, a secure pipeline, EKS wit
 | # | Chapter | Video | Guide | Tag | Code |
 |---|---|---|---|---|---|
 | 1 | The map | [watch](https://youtu.be/79ff1srxSKo) | (video only) | `ch01-the-map` | - |
-| 2 | An account you can trust | coming soon | [ch02-account](docs/chapters/ch02-account.md) | `ch02-account` | `cloudformation/account-baseline.yaml`, `scripts/ch02-*` |
-| 3 | Network as code | coming soon | [ch03-network](docs/chapters/ch03-network.md) | `ch03-network` | `cloudformation/bootstrap.yaml`, `terraform/` |
-| 4 | The app | coming soon | [ch04-app](docs/chapters/ch04-app.md) | `ch04-app` | `app/`, `frontend/`, `local-lab/` |
-| 5 | Our own GitLab server | | | | Terraform + Ansible |
-| 6 | Gitaly, backups and central runners | | | | |
+| 2 | An account you can trust | [watch](https://youtu.be/4kbkal-5wNs) | [ch02-account](docs/chapters/ch02-account.md) | `ch02-account` | `cloudformation/account-baseline.yaml`, `scripts/ch02-*` |
+| 3 | Network as code | 24 Dec 2026 | [ch03-network](docs/chapters/ch03-network.md) | `ch03-network` | `cloudformation/bootstrap.yaml`, `terraform/` |
+| 4 | The app | 31 Dec 2026 | [ch04-app](docs/chapters/ch04-app.md) | `ch04-app` | `app/`, `frontend/`, `local-lab/` |
+| 5 | Our own GitLab server | 7 Jan 2027 | [ch05-gitlab](docs/chapters/ch05-gitlab.md) | `ch05-gitlab` | `terraform/modules/gitlab-server/`, `ansible/` |
+| 6 | Gitaly, backups and central runners | coming soon | [ch06-gitaly-backups-runners](docs/chapters/ch06-gitaly-backups-runners.md) | `ch06-gitaly-backups-runners` | `terraform/modules/gitlab-runner/`, `ansible/gitlab-*.yml`, `ansible/runner.yml` |
 | 7 | The first pipeline | | | | GitLab CI |
 | 8 | Artifacts and secrets | | | | Artifactory, Vault |
 | 9 | Quality and security gates | | | | SonarQube, Trivy |

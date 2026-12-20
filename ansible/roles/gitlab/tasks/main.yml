@@ -1,0 +1,135 @@
+- name: Wait until the server answers through SSM
+  ansible.builtin.wait_for_connection:
+    timeout: 600
+
+# ---------------------------------------------------------------- swap: a safety net for an 8 GB server
+- name: Create the swap file
+  ansible.builtin.command: fallocate -l {{ gitlab_swap_mb }}M /swapfile
+  args:
+    creates: /swapfile
+
+- name: Protect the swap file
+  ansible.builtin.file:
+    path: /swapfile
+    mode: "0600"
+
+- name: Check whether swap is active
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: gitlab_swap_active
+  changed_when: false
+
+- name: Turn the swap file on
+  ansible.builtin.shell: mkswap /swapfile && swapon /swapfile
+  when: "'/swapfile' not in gitlab_swap_active.stdout"
+  changed_when: true
+
+- name: Keep swap on after a restart
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    line: "/swapfile none swap sw 0 0"
+
+- name: Use swap only when memory is really short
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-swappiness.conf
+    content: "vm.swappiness = 10\n"
+    mode: "0644"
+  notify: Apply sysctl
+
+# ---------------------------------------------------------------- GitLab's package repository
+- name: Install the packages GitLab needs
+  ansible.builtin.apt:
+    name: [curl, ca-certificates, perl, tzdata]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Download GitLab's repository setup script
+  ansible.builtin.get_url:
+    url: https://packages.gitlab.com/install/repositories/gitlab/{{ gitlab_package }}/script.deb.sh
+    dest: /tmp/gitlab-repo.sh
+    mode: "0700"
+
+- name: Add GitLab's package repository
+  ansible.builtin.command: /tmp/gitlab-repo.sh
+  args:
+    creates: /etc/apt/sources.list.d/gitlab_{{ gitlab_package }}.list   # e.g. gitlab_gitlab-ce.list (checked on the server)
+
+# ---------------------------------------------------------------- chapter 6: the Gitaly data disk (if attached)
+- name: Find the Gitaly data disk attached as /dev/sdf (empty when there is none)
+  ansible.builtin.set_fact:
+    gitlab_data_volume_id: >-
+      {{ block_device_mappings | default([]) | selectattr('device_name', 'equalto', '/dev/sdf')
+         | map(attribute='ebs.volume_id') | list | first | default('') }}
+
+- name: Prepare and mount the Gitaly data disk
+  ansible.builtin.include_tasks: data_disk.yml
+  when: gitlab_data_volume_id | length > 0
+
+# ---------------------------------------------------------------- configuration first, then the package
+- name: Create the GitLab config folder
+  ansible.builtin.file:
+    path: /etc/gitlab
+    state: directory
+    mode: "0775"
+
+- name: Write the GitLab configuration
+  ansible.builtin.template:
+    src: gitlab.rb.j2
+    dest: /etc/gitlab/gitlab.rb
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reconfigure GitLab
+
+- name: Install GitLab (about 1.5 GB, 5-10 minutes)
+  ansible.builtin.apt:
+    name: "{{ gitlab_package }}"
+    state: present
+  environment:
+    EXTERNAL_URL: "{{ gitlab_external_url }}"
+  async: 2400
+  poll: 20
+  notify: Reconfigure GitLab
+
+- name: Gitaly's repository folder on the data disk belongs to GitLab's git user
+  ansible.builtin.file:
+    path: "{{ gitlab_data_mount }}/repositories"
+    state: directory
+    owner: git
+    group: git
+    mode: "2770"
+  when: gitlab_data_volume_id | length > 0
+  notify: Reconfigure GitLab
+
+- name: Install the AWS CLI (the backup playbook uploads the config backup with it)
+  ansible.builtin.command: snap install aws-cli --classic
+  args:
+    creates: /snap/bin/aws
+  when: gitlab_backup_bucket | length > 0
+
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+# ---------------------------------------------------------------- check it works
+- name: Wait until GitLab says it is healthy
+  ansible.builtin.uri:
+    url: "{{ gitlab_external_url }}/-/health"
+    return_content: true
+  register: gitlab_health
+  until: gitlab_health.status == 200
+  retries: 60
+  delay: 10
+
+- name: Look for the first root password file (we never print it)
+  ansible.builtin.stat:
+    path: /etc/gitlab/initial_root_password
+  register: gitlab_root_pw
+
+- name: Next steps
+  ansible.builtin.debug:
+    msg:
+      - "GitLab is up: {{ gitlab_health.content | trim }}"
+      - "Open it from your computer through the SSM tunnel: {{ gitlab_external_url }}"
+      - "First login: user root. Password file on the server: /etc/gitlab/initial_root_password
+        ({{ 'present' if gitlab_root_pw.stat.exists else 'already removed' }})."
+      - "GitLab deletes that file after 24 hours: change the root password right away."

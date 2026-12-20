@@ -1,0 +1,34 @@
+# Managed by Ansible (roles/gitlab). Hand edits are overwritten on the next run: change the role instead.
+
+external_url '{{ gitlab_external_url }}'
+
+# ---- small server (8 GB): fewer worker processes, no bundled monitoring stack
+puma['worker_processes'] = {{ gitlab_puma_workers }}
+sidekiq['concurrency'] = {{ gitlab_sidekiq_concurrency }}
+prometheus_monitoring['enable'] = false
+
+# ---- the lab is reached only through the SSM tunnel on http://localhost:8929, so no Let's Encrypt
+letsencrypt['enable'] = false
+{% if gitlab_data_volume_id | length > 0 %}
+
+# ---- chapter 6: Gitaly keeps the repositories on their own disk
+gitaly['configuration'] = {
+  storage: [
+    {
+      name: 'default',
+      path: '{{ gitlab_data_mount }}/repositories',
+    },
+  ],
+}
+{% endif %}
+{% if gitlab_backup_bucket | length > 0 %}
+
+# ---- chapter 6: backups go straight to S3, using the server's IAM role (no keys in this file)
+gitlab_rails['backup_upload_connection'] = {
+  'provider' => 'AWS',
+  'region' => '{{ gitlab_aws_region }}',
+  'use_iam_profile' => true
+}
+gitlab_rails['backup_upload_remote_directory'] = '{{ gitlab_backup_bucket }}'
+gitlab_rails['backup_keep_time'] = {{ gitlab_backup_keep_seconds }}
+{% endif %}

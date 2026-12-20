@@ -13,3 +13,30 @@ output "private_subnet_ids" {
 output "nat_enabled" {
   value = module.network.nat_enabled
 }
+
+output "artifacts_bucket" {
+  description = "Ansible's SSM connection uses this bucket to move files to the server."
+  value       = data.aws_cloudformation_export.artifacts_bucket.value
+}
+
+output "gitlab_instance_id" {
+  value = var.enable_gitlab ? module.gitlab_server[0].instance_id : null
+}
+
+output "gitlab_tunnel_command" {
+  description = "Opens the GitLab web page on http://localhost:8929 through SSM (no open ports)."
+  value       = var.enable_gitlab ? "aws ssm start-session --target ${module.gitlab_server[0].instance_id} --document-name AWS-StartPortForwardingSession --parameters \"portNumber=8929,localPortNumber=8929\"" : null
+}
+
+# ---------------------------------------------------------------- chapter 6
+output "backup_bucket" {
+  value = var.enable_backups ? data.aws_cloudformation_export.backup_bucket[0].value : null
+}
+
+output "gitlab_data_volume_id" {
+  value = var.enable_gitlab ? module.gitlab_server[0].data_volume_id : null
+}
+
+output "runner_instance_id" {
+  value = var.enable_runner ? module.gitlab_runner[0].instance_id : null
+}

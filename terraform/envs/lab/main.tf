@@ -43,3 +43,52 @@ module "network" {
   enable_nat           = var.enable_nat
   flow_logs_bucket_arn = data.aws_cloudformation_export.artifacts_bucket_arn.value
 }
+
+# ---------------------------------------------------------------- GitLab server (chapter 5)
+# Off by default: it costs money every hour. Turn on with enable_gitlab = true (needs enable_nat = true too:
+# the private server downloads GitLab and reaches SSM through the NAT gateway).
+data "aws_cloudformation_export" "artifacts_bucket" {
+  name = "${var.project}-artifacts-bucket"
+}
+
+module "gitlab_server" {
+  source = "../../modules/gitlab-server"
+  count  = var.enable_gitlab ? 1 : 0
+
+  name          = "${var.project}-gitlab"
+  vpc_id        = module.network.vpc_id
+  subnet_id     = module.network.private_subnet_ids[0]
+  instance_type = var.gitlab_instance_type
+
+  # chapter 6 (all off by default)
+  data_disk_gb               = var.gitlab_data_disk_gb
+  backup_bucket_arn          = var.enable_backups ? data.aws_cloudformation_export.backup_bucket_arn[0].value : null
+  allowed_security_group_ids = var.enable_runner ? [module.gitlab_runner[0].security_group_id] : []
+
+  # The NAT gateway and its route must exist before the server boots, or the SSM agent can't register.
+  depends_on = [module.network]
+}
+
+# ---------------------------------------------------------------- chapter 6: backups and the central runner
+# The backup bucket lives in the bootstrap stack (CloudFormation), so backups survive "terraform destroy".
+data "aws_cloudformation_export" "backup_bucket_arn" {
+  count = var.enable_backups ? 1 : 0
+  name  = "${var.project}-gitlab-backup-bucket-arn"
+}
+
+data "aws_cloudformation_export" "backup_bucket" {
+  count = var.enable_backups ? 1 : 0
+  name  = "${var.project}-gitlab-backup-bucket"
+}
+
+module "gitlab_runner" {
+  source = "../../modules/gitlab-runner"
+  count  = var.enable_runner ? 1 : 0
+
+  name          = "${var.project}-runner"
+  vpc_id        = module.network.vpc_id
+  subnet_id     = module.network.private_subnet_ids[1] # the other availability zone
+  instance_type = var.runner_instance_type
+
+  depends_on = [module.network]
+}

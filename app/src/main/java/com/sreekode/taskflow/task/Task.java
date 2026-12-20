@@ -29,7 +29,7 @@ public class Task {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Status status = Status.TODO;
- 
+
 
 
     @Column(nullable = false, updatable = false)

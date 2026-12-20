@@ -1,8 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   AWS DevOps Real-Time Project - Chapter 3. Bootstrap: the bucket that holds Terraform state,
-  and a lab artifacts bucket (VPC flow logs now, backups later). Created with CloudFormation because
-  Terraform needs its state bucket to exist before it can run.
+  a lab artifacts bucket (VPC flow logs, Ansible file transfers), and (chapter 6) a GitLab backup bucket.
+  Created with CloudFormation because Terraform needs its state bucket to exist before it can run, and
+  because these buckets must outlive every "terraform destroy" at the end of a lab session.
 
 Parameters:
   Project:
@@ -14,6 +15,11 @@ Parameters:
     Default: 30
     MinValue: 1
     Description: Days to keep files in the lab artifacts bucket (changed in the change-set demo).
+  BackupRetentionDays:
+    Type: Number
+    Default: 14
+    MinValue: 1
+    Description: Chapter 6. Days to keep GitLab backups (older backup files expire automatically).
 
 Resources:
   TfStateBucket:
@@ -131,6 +137,61 @@ Resources:
                 aws:SourceAccount: !Ref AWS::AccountId
                 s3:x-amz-acl: bucket-owner-full-control
 
+
+  # ---------------------------------------------------------------- chapter 6: GitLab backups
+  # Outside Terraform on purpose: the backups must survive when the lab server is destroyed and rebuilt.
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketName: !Sub "${Project}-gitlab-backups-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration:
+        Status: Enabled             # an overwritten or deleted backup can still be recovered
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-backups
+            Status: Enabled
+            ExpirationInDays: !Ref BackupRetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      Tags:
+        - Key: Project
+          Value: !Ref Project
+        - Key: Chapter
+          Value: "06"
+
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt BackupBucket.Arn
+              - !Sub "${BackupBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
 Outputs:
   TfStateBucketName:
     Description: Terraform remote state bucket (Terraform reads this in its backend config).
@@ -146,3 +207,12 @@ Outputs:
     Value: !GetAtt ArtifactsBucket.Arn
     Export:
       Name: !Sub "${Project}-artifacts-bucket-arn"
+  BackupBucketName:
+    Description: Chapter 6. GitLab backups (gitlab-backup uploads here; the restore reads from here).
+    Value: !Ref BackupBucket
+    Export:
+      Name: !Sub "${Project}-gitlab-backup-bucket"
+  BackupBucketArn:
+    Value: !GetAtt BackupBucket.Arn
+    Export:
+      Name: !Sub "${Project}-gitlab-backup-bucket-arn"

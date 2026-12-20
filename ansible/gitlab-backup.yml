@@ -1,0 +1,52 @@
+# Chapter 6: back up GitLab to S3.
+#   1. gitlab-backup create  -> repositories, database, uploads... -> uploaded to the backup bucket by GitLab itself
+#   2. gitlab-ctl backup-etc -> gitlab.rb + gitlab-secrets.json (NOT in the backup above!) -> uploaded with the AWS CLI
+# Without gitlab-secrets.json a restore is useless: CI variables, 2FA and tokens can't be decrypted.
+- name: Back up GitLab
+  hosts: gitlab
+  become: true
+  gather_facts: false
+  vars:
+    backup_bucket: "{{ lookup('ansible.builtin.env', 'GITLAB_BACKUP_BUCKET') }}"
+    region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') | default('eu-north-1', true) }}"
+  tasks:
+    - name: Stop if the backup bucket is not set
+      ansible.builtin.assert:
+        that: backup_bucket | length > 0
+        fail_msg: "Set it first: $env:GITLAB_BACKUP_BUCKET = terraform output -raw backup_bucket"
+
+    - name: Create the application backup (uploads to S3 when done)
+      ansible.builtin.command: gitlab-backup create STRATEGY=copy
+      async: 3600
+      poll: 15
+      register: app_backup
+      changed_when: true
+
+    - name: Show the end of the backup log
+      ansible.builtin.debug:
+        msg: "{{ app_backup.stdout_lines[-6:] }}"
+
+    - name: Back up the configuration and secrets (gitlab.rb, gitlab-secrets.json)
+      ansible.builtin.command: gitlab-ctl backup-etc
+      changed_when: true
+
+    - name: Find the newest configuration backup
+      ansible.builtin.shell: set -o pipefail && ls -t /etc/gitlab/config_backup/*.tar | head -1
+      args:
+        executable: /bin/bash
+      register: config_backup
+      changed_when: false
+
+    - name: Upload the configuration backup to S3 (encrypted at rest, TLS in transit)
+      ansible.builtin.command: >-
+        /snap/bin/aws s3 cp {{ config_backup.stdout }} s3://{{ backup_bucket }}/config/ --region {{ region }} --no-progress
+      changed_when: true
+
+    - name: List what is in the backup bucket now
+      ansible.builtin.command: /snap/bin/aws s3 ls s3://{{ backup_bucket }}/ --recursive --human-readable --region {{ region }}
+      register: listing
+      changed_when: false
+
+    - name: Backups in S3
+      ansible.builtin.debug:
+        msg: "{{ listing.stdout_lines }}"

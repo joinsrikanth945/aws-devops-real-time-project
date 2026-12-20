@@ -1,0 +1,8 @@
+# Chapter 5: install and configure GitLab CE on the server Terraform created.
+#   docker run ... awsdp-ansible ansible-playbook gitlab.yml
+- name: GitLab server
+  hosts: gitlab
+  become: true
+  gather_facts: true
+  roles:
+    - gitlab

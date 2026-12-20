@@ -1,0 +1,119 @@
+# Chapter 6: restore the newest backup from S3 onto a freshly installed GitLab (same GitLab version).
+# Order: secrets first, then the data. "A backup you never restored is just a hope."
+- name: Restore GitLab from S3
+  hosts: gitlab
+  become: true
+  gather_facts: false
+  vars:
+    backup_bucket: "{{ lookup('ansible.builtin.env', 'GITLAB_BACKUP_BUCKET') }}"
+    region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') | default('eu-north-1', true) }}"
+  tasks:
+    - name: Stop if the backup bucket is not set
+      ansible.builtin.assert:
+        that: backup_bucket | length > 0
+        fail_msg: "Set it first: $env:GITLAB_BACKUP_BUCKET = terraform output -raw backup_bucket"
+
+    - name: Find the newest application backup in S3
+      ansible.builtin.shell: >-
+        set -o pipefail &&
+        /snap/bin/aws s3 ls s3://{{ backup_bucket }}/ --region {{ region }}
+        | awk '{print $4}' | grep '_gitlab_backup.tar$' | sort | tail -1
+      args:
+        executable: /bin/bash
+      register: newest_backup
+      changed_when: false
+      failed_when: newest_backup.stdout | length == 0
+
+    - name: Find the newest configuration backup in S3
+      ansible.builtin.shell: >-
+        set -o pipefail &&
+        /snap/bin/aws s3 ls s3://{{ backup_bucket }}/config/ --region {{ region }}
+        | awk '{print $4}' | grep '.tar$' | sort | tail -1
+      args:
+        executable: /bin/bash
+      register: newest_config
+      changed_when: false
+      failed_when: newest_config.stdout | length == 0
+
+    - name: Read the installed GitLab version
+      ansible.builtin.command: cat /opt/gitlab/embedded/service/gitlab-rails/VERSION
+      register: installed_version
+      changed_when: false
+
+    - name: Check the backup was made by the same GitLab version (a restore needs an exact match)
+      ansible.builtin.assert:
+        that: "('_' ~ installed_version.stdout ~ '_gitlab_backup.tar') in newest_backup.stdout"
+        fail_msg: >-
+          Backup {{ newest_backup.stdout }} is from another GitLab version than the installed {{ installed_version.stdout }}.
+          Install that exact version first (apt install gitlab-ce=<version>-ce.0).
+
+    - name: Download the application backup into GitLab's backup folder
+      ansible.builtin.command: >-
+        /snap/bin/aws s3 cp s3://{{ backup_bucket }}/{{ newest_backup.stdout }} /var/opt/gitlab/backups/ --region {{ region }} --no-progress
+      changed_when: true
+
+    - name: The backup file belongs to GitLab's git user
+      ansible.builtin.file:
+        path: /var/opt/gitlab/backups/{{ newest_backup.stdout }}
+        owner: git
+        group: git
+        mode: "0600"
+
+    - name: Download the configuration backup
+      ansible.builtin.command: >-
+        /snap/bin/aws s3 cp s3://{{ backup_bucket }}/config/{{ newest_config.stdout }} /root/gitlab-config.tar --region {{ region }} --no-progress
+      changed_when: true
+
+    - name: Put the old secrets back (gitlab.rb stays Ansible's)
+      ansible.builtin.shell: >-
+        set -o pipefail &&
+        rm -rf /root/gitlab-config && mkdir -p /root/gitlab-config &&
+        tar -xf /root/gitlab-config.tar -C /root/gitlab-config &&
+        install -o root -g root -m 0600 "$(find /root/gitlab-config -name gitlab-secrets.json | head -1)" /etc/gitlab/gitlab-secrets.json &&
+        rm -rf /root/gitlab-config /root/gitlab-config.tar
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Apply the restored secrets
+      ansible.builtin.command: gitlab-ctl reconfigure
+      async: 1800
+      poll: 20
+      changed_when: true
+
+    - name: Stop the parts that write to the database
+      ansible.builtin.command: gitlab-ctl stop {{ item }}
+      loop: [puma, sidekiq]
+      changed_when: true
+
+    - name: Restore (repositories, database, uploads)
+      ansible.builtin.command: gitlab-backup restore BACKUP={{ newest_backup.stdout | replace('_gitlab_backup.tar', '') }} force=yes
+      environment:
+        GITLAB_ASSUME_YES: "1"
+      async: 3600
+      poll: 15
+      changed_when: true
+
+    - name: Start everything again
+      ansible.builtin.command: gitlab-ctl restart
+      changed_when: true
+
+    - name: Wait until GitLab says it is healthy
+      ansible.builtin.uri:
+        url: http://localhost:8929/-/health
+      register: health
+      until: health.status == 200
+      retries: 60
+      delay: 10
+
+    - name: Run GitLab's own consistency check
+      ansible.builtin.command: gitlab-rake gitlab:check SANITIZE=true
+      register: check
+      changed_when: false
+      failed_when: false
+
+    - name: Result
+      ansible.builtin.debug:
+        msg:
+          - "Restored {{ newest_backup.stdout }} with the secrets from {{ newest_config.stdout }}"
+          - "{{ check.stdout_lines[-8:] }}"

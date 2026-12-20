@@ -1,0 +1,8 @@
+# Chapter 6: install GitLab Runner (Docker executor) on the runner server and register it as a central (instance) runner.
+#   docker run ... awsdp-ansible ansible-playbook runner.yml
+- name: Central GitLab Runner
+  hosts: gitlab_runner
+  become: true
+  gather_facts: true
+  roles:
+    - gitlab_runner

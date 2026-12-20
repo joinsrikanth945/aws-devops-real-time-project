@@ -1,0 +1,15 @@
+# Dynamic inventory: Ansible asks AWS which servers exist, instead of a hand-written list of IP addresses.
+# Finds running instances tagged Project=awsdp: Role=gitlab -> group "gitlab", Role=gitlab-runner -> "gitlab_runner".
+plugin: amazon.aws.aws_ec2
+regions:
+  - eu-north-1          # change if your home region is different
+filters:
+  tag:Project: awsdp
+  instance-state-name: running
+hostnames:
+  - instance-id         # SSM connects by instance ID, not by IP address
+compose:
+  ansible_aws_ssm_instance_id: instance_id
+groups:
+  gitlab: ec2_tags.Role == "gitlab"
+  gitlab_runner: ec2_tags.Role == "gitlab-runner"   # chapter 6

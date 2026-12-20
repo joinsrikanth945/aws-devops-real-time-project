@@ -1,0 +1,16 @@
+# The URL you open on your own computer through the SSM tunnel. GitLab also listens on this port on the server.
+gitlab_external_url: "http://localhost:8929"
+gitlab_package: gitlab-ce            # Community Edition: free and open source
+
+# Settings for a small server (8 GB): GitLab's "memory-constrained environment" guidance.
+gitlab_puma_workers: 2
+gitlab_sidekiq_concurrency: 10
+gitlab_swap_mb: 2048
+
+# ---- chapter 6 (all off unless set)
+gitlab_aws_region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') | default('eu-north-1', true) }}"
+# Backup bucket from Terraform: $env:GITLAB_BACKUP_BUCKET = terraform output -raw backup_bucket
+gitlab_backup_bucket: "{{ lookup('ansible.builtin.env', 'GITLAB_BACKUP_BUCKET') }}"
+gitlab_backup_keep_seconds: 604800        # GitLab removes its own local copies after 7 days
+# Gitaly data disk: found automatically from the server's /dev/sdf volume (Terraform: gitlab_data_disk_gb > 0)
+gitlab_data_mount: /var/opt/gitlab-data
