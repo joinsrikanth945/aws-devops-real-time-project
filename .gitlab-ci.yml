@@ -36,7 +36,7 @@ tests:
       junit: app/target/surefire-reports/TEST-*.xml  # shown in GitLab's "Tests" tab
     expire_in: 1 week
 
-image:
+container-image:            # not "image": that is a reserved top-level keyword (the default image for all jobs)
   stage: image
   image: docker:27
   services:
