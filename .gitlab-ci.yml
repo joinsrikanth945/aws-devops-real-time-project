@@ -54,24 +54,25 @@ tests:
         path: app/target/site/jacoco/jacoco.xml
     expire_in: 1 week
 
-# Chapter 9: known security holes (CVEs) in the libraries of pom.xml. Every pipeline, merge requests too.
-# The report shows HIGH and CRITICAL; only CRITICAL ones stop the pipeline.
+# Chapter 9: known security holes (CVEs) in the libraries TaskFlow really ships: the ones inside the tested jar
+# (BOOT-INF/lib). Every pipeline, merge requests too. Scanning the jar needs no Maven Central: asking it for every
+# library of pom.xml got us "429 Too Many Requests". The report shows HIGH and CRITICAL; only CRITICAL stops the pipeline.
 trivy-deps:
-  stage: test
+  stage: quality
   image:
     name: $TRIVY_IMAGE
     entrypoint: [""]                                 # the image starts trivy itself; GitLab needs a shell
-  needs: []
+  needs: [tests]                                     # the jar (artifact)
   variables:
-    TRIVY_CACHE_DIR: .trivycache                     # the vulnerability database, kept between runs
+    TRIVY_CACHE_DIR: .trivycache                     # the vulnerability databases, kept between runs
     TRIVY_NO_PROGRESS: "true"
   cache:
     key: trivy
     paths:
       - .trivycache
   script:
-    - trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 0 app/      # the report
-    - trivy fs --scanners vuln --severity CRITICAL --exit-code 1 app/           # the gate
+    - trivy rootfs --scanners vuln --severity HIGH,CRITICAL --exit-code 0 app/target/   # the report: the jar and its libraries
+    - trivy rootfs --scanners vuln --severity CRITICAL --exit-code 1 app/target/   # the gate
 
 # Proof that Vault's rule works: a branch or merge request asks for the secret and must be refused.
 vault-denies-branches:
@@ -124,7 +125,7 @@ sonar:
 container-image:            # not "image": that is a reserved top-level keyword (the default image for all jobs)
   stage: image
   image: docker:27
-  needs: [tests, sonar]                              # the tested jar (artifact), and a passed quality gate
+  needs: [tests, sonar, trivy-deps]                  # the tested jar, a passed quality gate, no CRITICAL library
   services:
     - name: docker:27-dind                           # Docker-in-Docker: a Docker engine just for this job
       alias: docker
