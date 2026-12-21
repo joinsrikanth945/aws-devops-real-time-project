@@ -36,7 +36,7 @@ would: infrastructure as code, a self-managed GitLab, a secure pipeline, EKS wit
 | 6 | Gitaly, backups and central runners | coming soon | [ch06-gitaly-backups-runners](docs/chapters/ch06-gitaly-backups-runners.md) | `ch06-gitaly-backups-runners` | `terraform/modules/gitlab-runner/`, `ansible/gitlab-*.yml`, `ansible/runner.yml` |
 | 7 | The first pipeline | coming soon | [ch07-the-first-pipeline](docs/chapters/ch07-the-first-pipeline.md) | `ch07-the-first-pipeline` | `.gitlab-ci.yml`, `ci/templates/` |
 | 8 | Artifacts and secrets | coming soon | [ch08-artifacts-and-secrets](docs/chapters/ch08-artifacts-and-secrets.md) | `ch08-artifacts-and-secrets` | `terraform/modules/tools-server/`, `ansible/tools.yml`, `app/Dockerfile.ci` |
-| 9 | Quality and security gates | | | | SonarQube, Trivy |
+| 9 | Quality and security gates | coming soon | [ch09-quality-and-security-gates](docs/chapters/ch09-quality-and-security-gates.md) | `ch09-quality-and-security-gates` | `ansible/quality.yml`, `.gitlab-ci.yml` (sonar, trivy) |
 | 10 | The database | | | | RDS, Flyway |
 | 11 | EKS with Terraform | | | | |
 | 12 | GitOps with Flux | | | | |
