@@ -1,0 +1,110 @@
+# JFrog Container Registry, configured through its REST API (the same calls the web UI makes).
+- name: Wait until Artifactory is healthy (first start takes 2-4 minutes)
+  ansible.builtin.uri:
+    url: http://localhost:8082/router/api/v1/system/health
+    status_code: 200
+  register: tools_rt_health
+  until: tools_rt_health.status == 200
+  retries: 60
+  delay: 10
+
+- name: Accept the licence (EULA) with our admin password
+  ansible.builtin.uri:
+    url: http://localhost:8082/artifactory/ui/jcr/eula/accept
+    method: POST
+    url_username: admin
+    url_password: "{{ tools_admin_password }}"
+    force_basic_auth: true
+    headers:
+      X-Requested-With: XMLHttpRequest
+    status_code: [200, 204, 401]
+  register: tools_eula
+  no_log: true
+
+- name: Brand-new Artifactory (our password doesn't work yet)
+  when: tools_eula.status == 401
+  block:
+    - name: Accept the licence (EULA) with the default password
+      ansible.builtin.uri:
+        url: http://localhost:8082/artifactory/ui/jcr/eula/accept
+        method: POST
+        url_username: admin
+        url_password: password
+        force_basic_auth: true
+        headers:
+          X-Requested-With: XMLHttpRequest
+        status_code: [200, 204]
+      changed_when: true
+
+    - name: Replace the default admin password (admin / password) with ours from SSM
+      ansible.builtin.uri:
+        url: http://localhost:8082/artifactory/api/security/users/authorization/changePassword
+        method: POST
+        url_username: admin
+        url_password: password
+        force_basic_auth: true
+        body_format: json
+        body:
+          userName: admin
+          oldPassword: password
+          newPassword1: "{{ tools_admin_password }}"
+          newPassword2: "{{ tools_admin_password }}"
+        status_code: [200]
+      no_log: true
+      changed_when: true
+
+# The free edition (JCR) blocks the REST calls for creating repositories, users and permissions
+# ("available only in Artifactory Pro"). Its configuration endpoint still accepts YAML, so the
+# repositories are created that way. The pipeline user and its permission are two clicks in the web UI.
+- name: Repositories (Docker for images, Generic for jars), sent as YAML to the configuration endpoint
+  ansible.builtin.uri:
+    url: http://localhost:8082/artifactory/api/system/configuration
+    method: PATCH
+    url_username: admin
+    url_password: "{{ tools_admin_password }}"
+    force_basic_auth: true
+    headers:
+      Content-Type: application/yaml
+    body: |
+      localRepositories:
+        {{ tools_docker_repo }}:
+          type: docker
+          dockerApiVersion: V2
+          description: TaskFlow images
+        {{ tools_generic_repo }}:
+          type: generic
+          description: TaskFlow jars
+    status_code: [200]
+  no_log: true
+  changed_when: false
+
+- name: Can the pipeline user log in with the password from SSM? (user is created by hand in the web UI)
+  ansible.builtin.uri:
+    url: http://localhost:8082/artifactory/api/repositories
+    url_username: "{{ tools_ci_user }}"
+    url_password: "{{ tools_ci_password }}"
+    force_basic_auth: true
+    status_code: [200, 401]
+  register: tools_ci_user_check
+  no_log: true
+
+- name: List the repositories
+  ansible.builtin.uri:
+    url: http://localhost:8082/artifactory/api/repositories
+    url_username: admin
+    url_password: "{{ tools_admin_password }}"
+    force_basic_auth: true
+  register: tools_repo_list
+  no_log: true
+
+- name: Artifactory repositories
+  ansible.builtin.debug:
+    msg: "{{ tools_repo_list.json | map(attribute='key') | list }}"
+
+- name: Both repositories must exist
+  ansible.builtin.assert:
+    that:
+      - tools_docker_repo in (tools_repo_list.json | map(attribute='key') | list)
+      - tools_generic_repo in (tools_repo_list.json | map(attribute='key') | list)
+    fail_msg: "The repositories were not created."
+    quiet: true

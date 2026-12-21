@@ -11,3 +11,9 @@ enable_gitlab = false
 gitlab_data_disk_gb = 0     # 20 in chapter 6
 enable_backups      = false # true in chapter 6 (after the bootstrap stack has the backup bucket)
 enable_runner       = false # true in chapter 6
+
+# Chapter 7: a runner with 4 GB for Java and Docker builds.
+runner_instance_type = "c7i-flex.large"
+
+# Chapter 8: the tools server with Artifactory and Vault (m7i-flex.large, ~$0.10/hour). Needs enable_runner = true.
+enable_tools = false

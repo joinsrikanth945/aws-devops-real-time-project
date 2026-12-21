@@ -1,0 +1,14 @@
+{
+  "role_type": "jwt",
+  "bound_audiences": ["{{ tools_vault_audience }}"],
+  "user_claim": "user_login",
+  "bound_claims_type": "string",
+  "bound_claims": {
+    "project_path": "{{ tools_vault_project_path }}",
+    "ref": "main",
+    "ref_type": "branch",
+    "ref_protected": "true"
+  },
+  "token_policies": ["taskflow-ci"],
+  "token_explicit_max_ttl": 300
+}

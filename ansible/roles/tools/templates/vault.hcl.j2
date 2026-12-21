@@ -1,0 +1,16 @@
+# Managed by Ansible (roles/tools). Vault server, single node, data on this server's disk (Raft storage).
+storage "raft" {
+  path    = "/vault/file"
+  node_id = "tools"
+}
+
+# Lab: plain HTTP inside the private VPC. Real teams always use TLS here.
+listener "tcp" {
+  address     = "0.0.0.0:8200"
+  tls_disable = true
+}
+
+api_addr      = "http://{{ ansible_default_ipv4.address }}:8200"
+cluster_addr  = "http://127.0.0.1:8201"
+ui            = true
+disable_mlock = true

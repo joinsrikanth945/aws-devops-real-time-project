@@ -1,5 +1,6 @@
-# TaskFlow pipeline (chapter 7). GitLab reads this file on every push.
+# TaskFlow pipeline. GitLab reads this file on every push.
 #   build -> test -> image      Each stage starts only when the one before it passed.
+# Chapter 8: the image and the jar go to Artifactory; the login comes from Vault, never from GitLab.
 include:
   - local: ci/templates/maven.yml      # the reusable ".maven" job template
 
@@ -7,6 +8,12 @@ stages:
   - build
   - test
   - image
+
+# The tools server always has this address (Terraform: 10.20.128.50 in the first private subnet).
+variables:
+  REGISTRY: "10.20.128.50:8082"                                    # Artifactory (router, UI, Docker registry)
+  VAULT_ADDR: "http://10.20.128.50:8200"
+  IMAGE: "10.20.128.50:8082/taskflow-docker-local/taskflow-api"
 
 # One pipeline per change: merge requests get a merge-request pipeline, branches without an open MR
 # get a branch pipeline (never both for the same push).
@@ -36,28 +43,73 @@ tests:
       junit: app/target/surefire-reports/TEST-*.xml  # shown in GitLab's "Tests" tab
     expire_in: 1 week
 
+# Proof that Vault's rule works: a branch or merge request asks for the secret and must be refused.
+vault-denies-branches:
+  stage: test
+  image: alpine:3.20
+  needs: []
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: awsdp-vault
+  rules:
+    - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH    # branches and merge requests, never main
+  script:
+    - apk add --no-cache curl > /dev/null
+    - |
+      code=$(curl -s -o /tmp/vault.json -w '%{http_code}' -X POST "$VAULT_ADDR/v1/auth/jwt/login" \
+        -d "{\"role\":\"taskflow-main\",\"jwt\":\"$VAULT_ID_TOKEN\"}")
+      if [ "$code" = "200" ]; then
+        echo "Vault gave a token to a branch pipeline: the role is too open"; exit 1
+      fi
+      echo "Vault answered HTTP $code: $(cat /tmp/vault.json)"
+      echo "Refused, as it should be: only main of root/taskflow may read the Artifactory login."
+
 container-image:            # not "image": that is a reserved top-level keyword (the default image for all jobs)
   stage: image
   image: docker:27
+  needs: [tests]                                     # the tested jar (artifact)
   services:
     - name: docker:27-dind                           # Docker-in-Docker: a Docker engine just for this job
       alias: docker
+      command: ["--insecure-registry=10.20.128.50:8082"]   # lab: Artifactory speaks plain HTTP inside the VPC
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""                           # lab: plain TCP inside the job's private network
+  id_tokens:
+    VAULT_ID_TOKEN:                                  # a short-lived token, signed by GitLab, for Vault only
+      aud: awsdp-vault
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH    # images only from main, never from branches or MRs
   script:
-    - docker build -t taskflow-api:$CI_COMMIT_SHORT_SHA app
-    - docker image ls taskflow-api
-    - docker run -d --name api taskflow-api:$CI_COMMIT_SHORT_SHA
-    # Smoke test: wait for the image's own HEALTHCHECK (readiness) to report healthy.
+    # Build the image from the jar the tests job built (no second Maven build)
+    - mkdir -p app/dist && cp app/target/taskflow.jar app/dist/
+    - docker build -f app/Dockerfile.ci -t "$IMAGE:$CI_COMMIT_SHORT_SHA" app
+    - docker image ls "$IMAGE"
+    # Smoke test: wait for the image's own HEALTHCHECK (readiness) to report healthy
+    - docker run -d --name api "$IMAGE:$CI_COMMIT_SHORT_SHA"
     - |
+      status=starting
       for i in $(seq 1 30); do
         status=$(docker inspect --format '{{.State.Health.Status}}' api)
         echo "health: $status"
-        [ "$status" = "healthy" ] && exit 0
+        [ "$status" = "healthy" ] && break
         sleep 5
       done
-      docker logs api
-      exit 1
+      if [ "$status" != "healthy" ]; then docker logs api; exit 1; fi
+    # Vault: trade the job's ID token for a 5-minute Vault token, then read the Artifactory login
+    - apk add --no-cache curl jq > /dev/null
+    - |
+      VAULT_TOKEN=$(curl -s -X POST "$VAULT_ADDR/v1/auth/jwt/login" \
+        -d "{\"role\":\"taskflow-main\",\"jwt\":\"$VAULT_ID_TOKEN\"}" | jq -r '.auth.client_token // empty')
+      if [ -z "$VAULT_TOKEN" ]; then echo "Vault refused the login"; exit 1; fi
+      SECRET=$(curl -sf -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/taskflow/artifactory")
+      ART_USER=$(echo "$SECRET" | jq -r .data.data.username)
+      ART_PASS=$(echo "$SECRET" | jq -r .data.data.password)
+      echo "Vault: Artifactory login for user $ART_USER received (the password is never printed)"
+    # Artifactory: push the image, upload the jar
+    - echo "$ART_PASS" | docker login "$REGISTRY" -u "$ART_USER" --password-stdin
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+    - |
+      curl -sf -u "$ART_USER:$ART_PASS" -T app/dist/taskflow.jar \
+        "http://$REGISTRY/artifactory/taskflow-generic-local/taskflow/$CI_COMMIT_SHORT_SHA/taskflow.jar" | jq -r .downloadUri
+    - docker logout "$REGISTRY"

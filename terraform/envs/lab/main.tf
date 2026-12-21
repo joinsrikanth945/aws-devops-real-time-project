@@ -63,7 +63,11 @@ module "gitlab_server" {
   # chapter 6 (all off by default)
   data_disk_gb               = var.gitlab_data_disk_gb
   backup_bucket_arn          = var.enable_backups ? data.aws_cloudformation_export.backup_bucket_arn[0].value : null
-  allowed_security_group_ids = var.enable_runner ? [module.gitlab_runner[0].security_group_id] : []
+  # Who may reach GitLab on 8929: the runner (jobs), and from chapter 8 the tools server (Vault reads GitLab's signing keys).
+  allowed_security_group_ids = concat(
+    var.enable_runner ? [module.gitlab_runner[0].security_group_id] : [],
+    var.enable_tools ? [module.tools_server[0].security_group_id] : [],
+  )
 
   # The NAT gateway and its route must exist before the server boots, or the SSM agent can't register.
   depends_on = [module.network]
@@ -89,6 +93,22 @@ module "gitlab_runner" {
   vpc_id        = module.network.vpc_id
   subnet_id     = module.network.private_subnet_ids[1] # the other availability zone
   instance_type = var.runner_instance_type
+
+  depends_on = [module.network]
+}
+
+# ---------------------------------------------------------------- chapter 8: Artifactory + Vault
+module "tools_server" {
+  source = "../../modules/tools-server"
+  count  = var.enable_tools ? 1 : 0
+
+  name          = "${var.project}-tools"
+  vpc_id        = module.network.vpc_id
+  subnet_id     = module.network.private_subnet_ids[0]
+  private_ip    = cidrhost(module.network.private_subnet_cidrs[0], 50) # always 10.20.128.50 with the default VPC range
+  instance_type = var.tools_instance_type
+
+  client_security_group_ids = [module.gitlab_runner[0].security_group_id]
 
   depends_on = [module.network]
 }

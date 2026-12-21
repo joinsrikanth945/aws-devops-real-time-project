@@ -31,3 +31,4 @@ docs/youtube/
 scripts/ch02-shots.ps1
 
 # Not published yet: added when the chapter has been run and recorded (add folders here, remove them when done)
+_to_delete/

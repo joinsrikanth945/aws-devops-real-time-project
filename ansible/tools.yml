@@ -1,0 +1,8 @@
+# Chapter 8: Artifactory (JFrog Container Registry) and Vault on the tools server.
+#   docker run ... awsdp-ansible ansible-playbook tools.yml
+- name: Tools server - Artifactory and Vault
+  hosts: tools
+  become: true
+  gather_facts: true
+  roles:
+    - tools
