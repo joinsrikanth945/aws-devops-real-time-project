@@ -35,10 +35,10 @@
     state: directory
     owner: "{{ item.owner | default('root') }}"
     group: "{{ item.group | default(item.owner | default('root')) }}"
-    mode: "0750"
+    mode: "{{ item.mode | default('0750') }}"
   loop:
     - { path: "{{ tools_dir }}" }
-    - { path: "{{ tools_dir }}/postgres" }
+    - { path: "{{ tools_dir }}/postgres", owner: "70", mode: "0700" }       # PostgreSQL runs as user 70 (alpine image)
     - { path: "{{ tools_dir }}/artifactory", owner: "1030" }   # Artifactory runs as user 1030 in its image
     - { path: "{{ tools_dir }}/vault/config", owner: "100", group: "1000" }   # Vault runs as user 100 (group 1000) in its image
     - { path: "{{ tools_dir }}/vault/data", owner: "100", group: "1000" }
