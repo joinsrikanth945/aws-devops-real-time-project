@@ -1,19 +1,23 @@
 # TaskFlow pipeline. GitLab reads this file on every push.
-#   build -> test -> image      Each stage starts only when the one before it passed.
+#   build -> test -> quality -> image      Each stage starts only when the one before it passed.
 # Chapter 8: the image and the jar go to Artifactory; the login comes from Vault, never from GitLab.
+# Chapter 9: Trivy checks the libraries (every pipeline) and the image (main); SonarQube's quality gate (main).
 include:
   - local: ci/templates/maven.yml      # the reusable ".maven" job template
 
 stages:
   - build
   - test
+  - quality
   - image
 
-# The tools server always has this address (Terraform: 10.20.128.50 in the first private subnet).
+# The tools servers always have these addresses (Terraform: .50 and .51 in the first private subnet).
 variables:
   REGISTRY: "10.20.128.50:8082"                                    # Artifactory (router, UI, Docker registry)
   VAULT_ADDR: "http://10.20.128.50:8200"
   IMAGE: "10.20.128.50:8082/taskflow-docker-local/taskflow-api"
+  SONAR_URL: "http://10.20.128.51:9000"                            # SonarQube (chapter 9)
+  TRIVY_IMAGE: "aquasec/trivy:0.76.2"     # pinned: in March 2026 a hijacked Trivy release stole CI secrets
 
 # One pipeline per change: merge requests get a merge-request pipeline, branches without an open MR
 # get a branch pipeline (never both for the same push).
@@ -39,9 +43,35 @@ tests:
     when: always                                     # keep the test report even when a test fails
     paths:
       - app/target/taskflow.jar
+      - app/target/classes                           # chapter 9: SonarQube reads the compiled code...
+      - app/target/test-classes
+      - app/target/surefire-reports
+      - app/target/site/jacoco/jacoco.xml            # ...and the coverage report (no second build)
     reports:
       junit: app/target/surefire-reports/TEST-*.xml  # shown in GitLab's "Tests" tab
+      coverage_report:                               # coverage shown in merge request diffs
+        coverage_format: jacoco
+        path: app/target/site/jacoco/jacoco.xml
     expire_in: 1 week
+
+# Chapter 9: known security holes (CVEs) in the libraries of pom.xml. Every pipeline, merge requests too.
+# The report shows HIGH and CRITICAL; only CRITICAL ones stop the pipeline.
+trivy-deps:
+  stage: test
+  image:
+    name: $TRIVY_IMAGE
+    entrypoint: [""]                                 # the image starts trivy itself; GitLab needs a shell
+  needs: []
+  variables:
+    TRIVY_CACHE_DIR: .trivycache                     # the vulnerability database, kept between runs
+    TRIVY_NO_PROGRESS: "true"
+  cache:
+    key: trivy
+    paths:
+      - .trivycache
+  script:
+    - trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 0 app/      # the report
+    - trivy fs --scanners vuln --severity CRITICAL --exit-code 1 app/           # the gate
 
 # Proof that Vault's rule works: a branch or merge request asks for the secret and must be refused.
 vault-denies-branches:
@@ -64,10 +94,37 @@ vault-denies-branches:
       echo "Vault answered HTTP $code: $(cat /tmp/vault.json)"
       echo "Refused, as it should be: only main of root/taskflow may read the Artifactory login."
 
+# Chapter 9: SonarQube reads the code, the tests and the coverage, and waits for the quality gate.
+# Main only: the free Community Build analyses one branch. The token comes from Vault, like the Artifactory login.
+sonar:
+  extends: .maven
+  stage: quality
+  needs: [tests]                                     # compiled classes + coverage report (artifacts)
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: awsdp-vault
+  variables:
+    GIT_DEPTH: "0"                                   # full history: SonarQube shows who changed which line
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - apt-get update -qq && apt-get install -y -qq curl jq > /dev/null
+    - |
+      VAULT_TOKEN=$(curl -s -X POST "$VAULT_ADDR/v1/auth/jwt/login" \
+        -d "{\"role\":\"taskflow-main\",\"jwt\":\"$VAULT_ID_TOKEN\"}" | jq -r '.auth.client_token // empty')
+      if [ -z "$VAULT_TOKEN" ]; then echo "Vault refused the login"; exit 1; fi
+      SONAR_TOKEN=$(curl -sf -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/taskflow/sonar" | jq -r .data.data.token)
+      echo "Vault: SonarQube token received (never printed)"
+    # sonar.qualitygate.wait: the job waits for SonarQube's verdict, and fails when the gate fails
+    - >
+      mvn $MAVEN_CLI_OPTS -f app/pom.xml org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+      -Dsonar.host.url="$SONAR_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.projectKey=taskflow
+      -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
+
 container-image:            # not "image": that is a reserved top-level keyword (the default image for all jobs)
   stage: image
   image: docker:27
-  needs: [tests]                                     # the tested jar (artifact)
+  needs: [tests, sonar]                              # the tested jar (artifact), and a passed quality gate
   services:
     - name: docker:27-dind                           # Docker-in-Docker: a Docker engine just for this job
       alias: docker
@@ -96,6 +153,10 @@ container-image:            # not "image": that is a reserved top-level keyword 
         sleep 5
       done
       if [ "$status" != "healthy" ]; then docker logs api; exit 1; fi
+    # Chapter 9: scan the image (Java, Alpine, libraries) before it may leave. --ignore-unfixed: only holes with a fix.
+    - TRIVY="docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache $TRIVY_IMAGE"
+    - $TRIVY image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 --no-progress "$IMAGE:$CI_COMMIT_SHORT_SHA"
+    - $TRIVY image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$IMAGE:$CI_COMMIT_SHORT_SHA"
     # Vault: trade the job's ID token for a 5-minute Vault token, then read the Artifactory login
     - apk add --no-cache curl jq > /dev/null
     - |

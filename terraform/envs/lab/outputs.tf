@@ -60,3 +60,18 @@ output "vault_tunnel_command" {
   description = "Opens Vault on http://localhost:8200 through SSM."
   value       = var.enable_tools ? "aws ssm start-session --target ${module.tools_server[0].instance_id} --document-name AWS-StartPortForwardingSession --parameters \"portNumber=8200,localPortNumber=8200\"" : null
 }
+
+# ---------------------------------------------------------------- chapter 9
+output "quality_instance_id" {
+  value = var.enable_quality ? module.quality_server[0].instance_id : null
+}
+
+output "quality_private_ip" {
+  description = "SonarQube: http://<ip>:9000 (inside the VPC)."
+  value       = var.enable_quality ? module.quality_server[0].private_ip : null
+}
+
+output "sonarqube_tunnel_command" {
+  description = "Opens SonarQube on http://localhost:9000 through SSM."
+  value       = var.enable_quality ? "aws ssm start-session --target ${module.quality_server[0].instance_id} --document-name AWS-StartPortForwardingSession --parameters \"portNumber=9000,localPortNumber=9000\"" : null
+}

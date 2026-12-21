@@ -17,3 +17,6 @@ runner_instance_type = "c7i-flex.large"
 
 # Chapter 8: the tools server with Artifactory and Vault (m7i-flex.large, ~$0.10/hour). Needs enable_runner = true.
 enable_tools = false
+
+# Chapter 9: the quality server with SonarQube (c7i-flex.large, ~$0.09/hour). Needs enable_runner = true.
+enable_quality = false

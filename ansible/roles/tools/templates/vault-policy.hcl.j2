@@ -1,4 +1,9 @@
-# taskflow-ci: may read the Artifactory login for TaskFlow's pipeline. Nothing else.
+# taskflow-ci: may read the secrets of TaskFlow's pipeline. Nothing else.
 path "secret/data/taskflow/artifactory" {
+  capabilities = ["read"]
+}
+
+# chapter 9: the SonarQube analysis token
+path "secret/data/taskflow/sonar" {
   capabilities = ["read"]
 }

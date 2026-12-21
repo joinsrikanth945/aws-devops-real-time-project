@@ -1,0 +1,41 @@
+# Managed by Ansible (roles/quality). SonarQube Community Build and its PostgreSQL.
+# Named volumes: Docker creates them with the right owner for each container (no folder permissions to get wrong).
+services:
+  sonar-db:
+    container_name: sonar-db
+    image: {{ quality_postgres_image }}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sonar
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: "{{ quality_db_password }}"
+    volumes:
+      - sonar-db:/var/lib/postgresql/data
+
+  sonarqube:
+    container_name: sonarqube
+    image: {{ quality_sonar_image }}
+    restart: unless-stopped
+    depends_on:
+      - sonar-db
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: "{{ quality_db_password }}"
+    ports:
+      - "9000:9000"
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+      nproc: 8192
+    volumes:
+      - sonarqube-data:/opt/sonarqube/data
+      - sonarqube-extensions:/opt/sonarqube/extensions
+      - sonarqube-logs:/opt/sonarqube/logs
+
+volumes:
+  sonar-db:
+  sonarqube-data:
+  sonarqube-extensions:
+  sonarqube-logs:

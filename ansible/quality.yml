@@ -1,0 +1,9 @@
+# Chapter 9: SonarQube (Community Build) on the quality server.
+#   docker run ... awsdp-ansible ansible-playbook quality.yml
+# Afterwards run tools.yml once: it copies the SonarQube token from SSM into Vault for the pipeline.
+- name: Quality server - SonarQube
+  hosts: quality
+  become: true
+  gather_facts: true
+  roles:
+    - quality

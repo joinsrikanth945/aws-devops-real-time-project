@@ -1,0 +1,205 @@
+# SonarQube, configured through its Web API (the same calls its web page makes). The Community Build allows all of this.
+- name: Wait until SonarQube is up (first start takes 2-4 minutes)
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/system/status
+  register: quality_status
+  until: quality_status.json is defined and quality_status.json.status == "UP"
+  retries: 60
+  delay: 10
+
+# ---------------------------------------------------------------- admin password
+- name: Does our admin password work yet?
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/authentication/validate
+    url_username: admin
+    url_password: "{{ quality_admin_password }}"
+    force_basic_auth: true
+  register: quality_auth
+  no_log: true
+
+- name: Replace the default admin password (admin / admin) with ours from SSM
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/users/change_password
+    method: POST
+    url_username: admin
+    url_password: admin
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      login: admin
+      previousPassword: admin
+      password: "{{ quality_admin_password }}"
+    status_code: [204]
+  when: not quality_auth.json.valid
+  no_log: true
+  changed_when: true
+
+# ---------------------------------------------------------------- project and quality gate
+- name: Does the project exist?
+  ansible.builtin.uri:
+    url: "http://localhost:9000/api/projects/search?projects={{ quality_project_key }}"
+    url_username: admin
+    url_password: "{{ quality_admin_password }}"
+    force_basic_auth: true
+  register: quality_project
+  no_log: true
+
+- name: Create the project
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/projects/create
+    method: POST
+    url_username: admin
+    url_password: "{{ quality_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      project: "{{ quality_project_key }}"
+      name: "{{ quality_project_name }}"
+      mainBranch: main
+  when: quality_project.json.components | length == 0
+  no_log: true
+  changed_when: true
+
+- name: Does our quality gate exist?
+  ansible.builtin.uri:
+    url: "http://localhost:9000/api/qualitygates/show?name={{ quality_gate_name }}"
+    url_username: admin
+    url_password: "{{ quality_admin_password }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  register: quality_gate
+  no_log: true
+
+- name: Create the quality gate
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/qualitygates/create
+    method: POST
+    url_username: admin
+    url_password: "{{ quality_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      name: "{{ quality_gate_name }}"
+  when: quality_gate.status == 404
+  no_log: true
+  changed_when: true
+
+- name: Add the gate's conditions that are missing
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/qualitygates/create_condition
+    method: POST
+    url_username: admin
+    url_password: "{{ quality_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      gateName: "{{ quality_gate_name }}"
+      metric: "{{ item.metric }}"
+      op: "{{ item.op }}"
+      error: "{{ item.error }}"
+  loop: "{{ quality_gate_conditions }}"
+  loop_control:
+    label: "{{ item.metric }} {{ item.op }} {{ item.error }}"
+  when: >-
+    quality_gate.status == 404 or
+    item.metric not in (quality_gate.json.conditions | default([]) | map(attribute='metric') | list)
+  changed_when: true
+
+- name: Use the gate for TaskFlow
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/qualitygates/select
+    method: POST
+    url_username: admin
+    url_password: "{{ quality_admin_password }}"
+    force_basic_auth: true
+    body_format: form-urlencoded
+    body:
+      gateName: "{{ quality_gate_name }}"
+      projectKey: "{{ quality_project_key }}"
+    status_code: [204]
+  no_log: true
+  changed_when: false
+
+- name: Read the gate back
+  ansible.builtin.uri:
+    url: "http://localhost:9000/api/qualitygates/show?name={{ quality_gate_name }}"
+    url_username: admin
+    url_password: "{{ quality_admin_password }}"
+    force_basic_auth: true
+  register: quality_gate_now
+  no_log: true
+
+- name: Quality gate
+  ansible.builtin.debug:
+    msg: "{{ quality_gate_name }} fails when: {{ conds | map(attribute='metric') | zip(ops, errors) | map('join', ' ') | list }}"
+  vars:
+    conds: "{{ quality_gate_now.json.conditions }}"
+    ops: "{{ conds | map(attribute='op') }}"
+    errors: "{{ conds | map(attribute='error') }}"
+
+# ---------------------------------------------------------------- the pipeline's token
+# A project analysis token can only analyse taskflow. It's kept in SSM (and copied into Vault by tools.yml).
+# After a rebuild SonarQube is new and the old token is unknown to it: then a new one replaces it in SSM.
+- name: Read the token from SSM, if there is one (never printed)
+  ansible.builtin.set_fact:
+    quality_token: >-
+      {{ lookup('amazon.aws.ssm_parameter', quality_token_param, decrypt=true, region=quality_region, on_missing='skip')
+         | default('', true) }}
+  no_log: true
+
+- name: Is that token still valid here?
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/authentication/validate
+    headers:
+      Authorization: "Bearer {{ quality_token }}"
+  register: quality_token_check
+  when: quality_token | length > 0
+  no_log: true
+
+- name: A new token for the pipeline
+  when: quality_token | length == 0 or not quality_token_check.json.valid
+  block:
+    - name: Remove an old token of the same name (if any)
+      ansible.builtin.uri:
+        url: http://localhost:9000/api/user_tokens/revoke
+        method: POST
+        url_username: admin
+        url_password: "{{ quality_admin_password }}"
+        force_basic_auth: true
+        body_format: form-urlencoded
+        body:
+          name: "{{ quality_token_name }}"
+        status_code: [204, 404]
+      no_log: true
+      changed_when: false
+
+    - name: Generate a project analysis token for taskflow
+      ansible.builtin.uri:
+        url: http://localhost:9000/api/user_tokens/generate
+        method: POST
+        url_username: admin
+        url_password: "{{ quality_admin_password }}"
+        force_basic_auth: true
+        body_format: form-urlencoded
+        body:
+          name: "{{ quality_token_name }}"
+          type: PROJECT_ANALYSIS_TOKEN
+          projectKey: "{{ quality_project_key }}"
+      register: quality_new_token
+      no_log: true
+      changed_when: true
+
+    - name: Keep the token in SSM (encrypted)
+      community.aws.ssm_parameter:
+        name: "{{ quality_token_param }}"
+        value: "{{ quality_new_token.json.token }}"
+        string_type: SecureString
+        overwrite_value: always
+        region: "{{ quality_region }}"
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+- name: The pipeline's token
+  ansible.builtin.debug:
+    msg: "Token '{{ quality_token_name }}' for {{ quality_project_key }}: {{ 'new, stored in SSM' if quality_new_token is changed else 'still valid' }}"
