@@ -18,6 +18,8 @@ public class Task {
 
     public enum Status { TODO, IN_PROGRESS, DONE }
 
+    public enum Priority { LOW, MEDIUM, HIGH }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -32,6 +34,11 @@ public class Task {
     @JdbcTypeCode(SqlTypes.VARCHAR)   // a plain VARCHAR(20) in every database (H2 would otherwise expect its own ENUM type)
     @Column(nullable = false, length = 20)
     private Status status = Status.TODO;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)   // chapter 10, migration V2
+    @Column(nullable = false, length = 10)
+    private Priority priority = Priority.MEDIUM;
 
 
 
@@ -63,6 +70,7 @@ public class Task {
     public String getTitle() { return title; }
     public String getDescription() { return description; }
     public Status getStatus() { return status; }
+    public Priority getPriority() { return priority; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
