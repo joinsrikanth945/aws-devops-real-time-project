@@ -20,6 +20,9 @@
   <description>TaskFlow API - AWS DevOps Real-Time Project demo app</description>
 
   <properties>
+    <!-- Chapter 10: Trivy found CRITICAL CVE-2026-118028 in Tomcat 11.0.27 (from Spring Boot 4.0.10), fixed in 11.0.29.
+         Override only Tomcat until a Spring Boot release brings it; then delete this line. -->
+    <tomcat.version>11.0.29</tomcat.version>
     <java.version>21</java.version>
   </properties>
 
