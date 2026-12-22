@@ -1,0 +1,25 @@
+# Chapter 11: the first pod on EKS. One TaskFlow container, straight from Artifactory.
+# (Chapter 11b replaces this single pod with a Deployment and a Service; chapter 12 hands it to GitOps.)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: taskflow
+  namespace: taskflow
+  labels:
+    app: taskflow
+spec:
+  imagePullSecrets:
+    - name: artifactory                  # the gitlab-ci login for Artifactory (created with kubectl, never in Git)
+  containers:
+    - name: api
+      image: 10.20.128.50:8082/taskflow-docker-local/taskflow-api:9a813ec7   # the image main's pipeline pushed
+      ports:
+        - containerPort: 8080
+      readinessProbe:                    # "ready for traffic?" (the same endpoint the image's HEALTHCHECK uses)
+        httpGet:
+          path: /actuator/health/readiness
+          port: 8080
+        initialDelaySeconds: 10
+      resources:
+        requests: { cpu: 250m, memory: 384Mi }
+        limits: { memory: 512Mi }

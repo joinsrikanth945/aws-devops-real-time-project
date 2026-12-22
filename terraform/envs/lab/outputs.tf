@@ -86,3 +86,13 @@ output "db_tunnel_command" {
   description = "Opens PostgreSQL on localhost:5432 through SSM, via the runner (the only server the database lets in)."
   value       = var.enable_database ? "aws ssm start-session --target ${module.gitlab_runner[0].instance_id} --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters \"host=${module.database[0].address},portNumber=5432,localPortNumber=5432\"" : null
 }
+
+# ---------------------------------------------------------------- chapter 11
+output "eks_cluster_name" {
+  value = var.enable_eks ? module.eks[0].cluster_name : null
+}
+
+output "eks_kubeconfig_command" {
+  description = "Writes the cluster into ~/.kube/config, so kubectl can talk to it (login with your AWS identity)."
+  value       = var.enable_eks ? "aws eks update-kubeconfig --name ${module.eks[0].cluster_name} --alias awsdp" : null
+}

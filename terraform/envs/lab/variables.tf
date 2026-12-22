@@ -117,3 +117,30 @@ variable "enable_database" {
     error_message = "enable_database = true needs enable_runner = true (the runner runs the migrations)."
   }
 }
+
+variable "enable_eks" {
+  description = "Chapter 11: EKS cluster + 2 nodes (~$0.30/hour: control plane $0.10 + nodes). ~15-20 minutes to create."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_eks || var.enable_tools
+    error_message = "enable_eks = true needs enable_tools = true (the nodes pull TaskFlow's image from Artifactory)."
+  }
+}
+
+variable "eks_admin_cidr" {
+  description = "Your public IP as x.x.x.x/32: the only address that may reach the Kubernetes API (kubectl)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.eks_admin_cidr == "" || can(cidrhost(var.eks_admin_cidr, 0))
+    error_message = "eks_admin_cidr must look like 203.0.113.7/32."
+  }
+
+  validation {
+    condition     = !var.enable_eks || var.eks_admin_cidr != ""
+    error_message = "enable_eks = true needs eks_admin_cidr (your public IP as x.x.x.x/32)."
+  }
+}

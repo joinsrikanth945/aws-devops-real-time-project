@@ -108,7 +108,11 @@ module "tools_server" {
   private_ip    = cidrhost(module.network.private_subnet_cidrs[0], 50) # always 10.20.128.50 with the default VPC range
   instance_type = var.tools_instance_type
 
-  client_security_group_ids = [module.gitlab_runner[0].security_group_id]
+  # Chapter 11: the EKS nodes pull TaskFlow's image from Artifactory, so the cluster's security group is a client too.
+  client_security_group_ids = concat(
+    [module.gitlab_runner[0].security_group_id],
+    var.enable_eks ? [module.eks[0].cluster_security_group_id] : []
+  )
 
   depends_on = [module.network]
 }
@@ -144,6 +148,19 @@ module "database" {
   subnet_ids = module.network.private_subnet_ids # both private subnets: RDS needs two availability zones
 
   client_security_group_ids = [module.gitlab_runner[0].security_group_id]
+
+  depends_on = [module.network]
+}
+
+# ---------------------------------------------------------------- chapter 11: Kubernetes (EKS)
+module "eks" {
+  source = "../../modules/eks"
+  count  = var.enable_eks ? 1 : 0
+
+  name        = "${var.project}-eks"
+  subnet_ids  = module.network.private_subnet_ids
+  admin_cidrs = [var.eks_admin_cidr]
+  registry    = "${cidrhost(module.network.private_subnet_cidrs[0], 50)}:8082" # Artifactory on the tools server
 
   depends_on = [module.network]
 }
