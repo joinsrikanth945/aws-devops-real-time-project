@@ -37,8 +37,8 @@ would: infrastructure as code, a self-managed GitLab, a secure pipeline, EKS wit
 | 7 | The first pipeline | coming soon | [ch07-the-first-pipeline](docs/chapters/ch07-the-first-pipeline.md) | `ch07-the-first-pipeline` | `.gitlab-ci.yml`, `ci/templates/` |
 | 8 | Artifacts and secrets | coming soon | [ch08-artifacts-and-secrets](docs/chapters/ch08-artifacts-and-secrets.md) | `ch08-artifacts-and-secrets` | `terraform/modules/tools-server/`, `ansible/tools.yml`, `app/Dockerfile.ci` |
 | 9 | Quality and security gates | coming soon | [ch09-quality-and-security-gates](docs/chapters/ch09-quality-and-security-gates.md) | `ch09-quality-and-security-gates` | `ansible/quality.yml`, `.gitlab-ci.yml` (sonar, trivy) |
-| 10 | The database | | | | RDS, Flyway |
-| 11 | EKS with Terraform | | | | |
+| 10 | The database | coming soon | [ch10-the-database](docs/chapters/ch10-the-database.md) | `ch10-the-database` | `terraform/modules/database/`, `app/src/main/resources/db/migration/`, `.gitlab-ci.yml` (migrate) |
+| 11 | EKS with Terraform | coming soon | [ch11-eks-with-terraform](docs/chapters/ch11-eks-with-terraform.md) | `ch11-eks-with-terraform` | `terraform/modules/eks/`, `k8s/` |
 | 12 | GitOps with Flux | | | | |
 | 13 | Static site with CloudFormation | | | | cfn-lint, cfn-guard |
 | 14 | DAST, QA and performance | | | | ZAP, AppScan trial, k6 |

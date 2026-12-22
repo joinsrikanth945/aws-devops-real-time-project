@@ -1,0 +1,45 @@
+# Chapter 11b: TaskFlow as a Deployment - "always keep 2 copies running".
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskflow
+  namespace: taskflow
+  labels:
+    app: taskflow
+spec:
+  replicas: 2                            # how many copies Kubernetes keeps alive
+  selector:
+    matchLabels:
+      app: taskflow                      # "the pods with this name tag are mine"
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                        # during an update: at most 1 extra pod
+      maxUnavailable: 0                  # ...and never fewer ready pods than wanted
+  template:                              # the pattern for every copy
+    metadata:
+      labels:
+        app: taskflow
+    spec:
+      imagePullSecrets:
+        - name: artifactory              # the Artifactory login from 11a
+      topologySpreadConstraints:         # spread the copies over the nodes
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: taskflow
+      containers:
+        - name: api
+          image: 10.20.128.50:8082/taskflow-docker-local/taskflow-api:9a813ec7
+          ports:
+            - containerPort: 8080
+          readinessProbe:                # traffic only when ready
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 10
+          resources:
+            requests: { cpu: 250m, memory: 384Mi }
+            limits: { memory: 512Mi }

@@ -1,0 +1,12 @@
+# Chapter 11b: one fixed name and address in front of all TaskFlow pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskflow
+  namespace: taskflow
+spec:
+  selector:
+    app: taskflow                        # every ready pod with this name tag gets traffic
+  ports:
+    - port: 80                           # the Service's port
+      targetPort: 8080                   # the container's port
