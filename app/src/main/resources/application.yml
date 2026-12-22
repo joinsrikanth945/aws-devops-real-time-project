@@ -2,11 +2,15 @@ spring:
   application:
     name: taskflow
   datasource:
-    url: jdbc:h2:mem:taskflow;DB_CLOSE_DELAY=-1
+    # Default: H2 in memory, behaving like PostgreSQL (tests, quick local runs).
+    # In the cloud the URL, user and password come from the environment (SPRING_DATASOURCE_URL, ...).
+    url: jdbc:h2:mem:taskflow;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+  flyway:
+    enabled: true             # chapter 10: Flyway owns the schema (src/main/resources/db/migration)
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update        # chapter 10 replaces this with Flyway migrations on PostgreSQL
+      ddl-auto: validate      # Hibernate only checks that the tables match the code; it never changes them
 
 server:
   port: 8080

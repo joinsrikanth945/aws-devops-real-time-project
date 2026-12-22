@@ -106,3 +106,14 @@ variable "quality_instance_type" {
   type        = string
   default     = "c7i-flex.large"
 }
+
+variable "enable_database" {
+  description = "Chapter 10: PostgreSQL on RDS (db.t4g.micro, ~$0.02/hour). Takes about 10 minutes to create."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_database || var.enable_runner
+    error_message = "enable_database = true needs enable_runner = true (the runner runs the migrations)."
+  }
+}

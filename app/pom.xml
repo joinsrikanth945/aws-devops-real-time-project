@@ -47,7 +47,21 @@
       <artifactId>micrometer-registry-prometheus</artifactId>
       <scope>runtime</scope>
     </dependency>
-    <!-- In-memory database for now; chapter 10 adds PostgreSQL on RDS -->
+    <!-- Chapter 10: the database. Flyway runs the numbered SQL files in src/main/resources/db/migration, once each. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-flyway</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-database-postgresql</artifactId>
+    </dependency>
+    <!-- PostgreSQL (RDS) in the cloud; H2 in memory for the tests and a quick local run -->
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>
     <dependency>
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
