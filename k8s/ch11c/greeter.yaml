@@ -1,0 +1,35 @@
+# Chapter 11c, exercise 5: configuration outside the image - a ConfigMap as environment variables.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: greeter-config
+  namespace: practice
+data:
+  GREETING: "Hello"
+  TEAM: "SreeKode Labs"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greeter
+  namespace: practice
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: greeter
+  template:
+    metadata:
+      labels:
+        app: greeter
+    spec:
+      containers:
+        - name: greeter
+          image: busybox:1.37
+          command: ["sh", "-c", "while true; do echo \"$GREETING from $TEAM\"; sleep 5; done"]
+          envFrom:
+            - configMapRef:
+                name: greeter-config     # every key of the ConfigMap becomes an environment variable
+          resources:
+            requests: { memory: 16Mi }
+            limits: { memory: 32Mi }

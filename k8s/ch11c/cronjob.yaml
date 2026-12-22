@@ -1,0 +1,24 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ticker
+  namespace: practice
+spec:
+  jobTemplate:
+    metadata:
+      name: ticker
+    spec:
+      template:
+        metadata: {}
+        spec:
+          containers:
+          - command:
+            - sh
+            - -c
+            - date; echo tick
+            image: busybox:1.37
+            name: ticker
+            resources: {}
+          restartPolicy: OnFailure
+  schedule: '*/1 * * * *'
+status: {}

@@ -1,0 +1,23 @@
+# Chapter 11c, exercise 2: a container that eats memory until Kubernetes kills it (OOMKilled).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hog
+  namespace: practice
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hog
+  template:
+    metadata:
+      labels:
+        app: hog
+    spec:
+      containers:
+        - name: hog
+          image: busybox:1.37
+          command: ["sh", "-c", "echo eating memory...; tail /dev/zero"]   # tail keeps everything in memory, forever
+          resources:
+            requests: { memory: 32Mi }
+            limits: { memory: 64Mi }     # the hard ceiling: above it, the kernel kills the container
