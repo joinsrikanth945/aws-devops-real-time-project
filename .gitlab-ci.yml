@@ -1,7 +1,8 @@
 # TaskFlow pipeline. GitLab reads this file on every push.
-#   build -> test -> quality -> image      Each stage starts only when the one before it passed.
+#   build -> test -> quality -> migrate -> image      Each stage starts only when the one before it passed.
 # Chapter 8: the image and the jar go to Artifactory; the login comes from Vault, never from GitLab.
 # Chapter 9: Trivy checks the libraries (every pipeline) and the image (main); SonarQube's quality gate (main).
+# Chapter 10: Flyway brings the RDS database up to date (main), before a new image may be pushed.
 include:
   - local: ci/templates/maven.yml      # the reusable ".maven" job template
 
@@ -9,6 +10,7 @@ stages:
   - build
   - test
   - quality
+  - migrate
   - image
 
 # The tools servers always have these addresses (Terraform: .50 and .51 in the first private subnet).
@@ -17,6 +19,7 @@ variables:
   VAULT_ADDR: "http://10.20.128.50:8200"
   IMAGE: "10.20.128.50:8082/taskflow-docker-local/taskflow-api"
   SONAR_URL: "http://10.20.128.51:9000"                            # SonarQube (chapter 9)
+  FLYWAY_IMAGE: "flyway/flyway:11-alpine"                          # Flyway 11, like the one inside Spring Boot 4.0
   TRIVY_IMAGE: "aquasec/trivy:0.76.2"     # pinned: in March 2026 a hijacked Trivy release stole CI secrets
 
 # One pipeline per change: merge requests get a merge-request pipeline, branches without an open MR
@@ -122,10 +125,40 @@ sonar:
       -Dsonar.host.url="$SONAR_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.projectKey=taskflow
       -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
 
+# Chapter 10: Flyway applies the new numbered SQL files in app/src/main/resources/db/migration to RDS, once each,
+# and refuses if an applied file was changed afterwards (checksum). Main only: the DB login comes from Vault.
+migrate:
+  stage: migrate
+  image:
+    name: $FLYWAY_IMAGE
+    entrypoint: [""]                                 # the image starts flyway itself; GitLab needs a shell
+  needs: [sonar, trivy-deps]                         # only code that passed every gate touches the database
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: awsdp-vault
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    FLYWAY_LOCATIONS: filesystem:app/src/main/resources/db/migration
+  script:
+    - apk add --no-cache curl jq > /dev/null
+    - |
+      VAULT_TOKEN=$(curl -s -X POST "$VAULT_ADDR/v1/auth/jwt/login" \
+        -d "{\"role\":\"taskflow-main\",\"jwt\":\"$VAULT_ID_TOKEN\"}" | jq -r '.auth.client_token // empty')
+      if [ -z "$VAULT_TOKEN" ]; then echo "Vault refused the login"; exit 1; fi
+      DB=$(curl -sf -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/secret/data/taskflow/database")
+      export FLYWAY_URL=$(echo "$DB" | jq -r .data.data.url)
+      export FLYWAY_USER=$(echo "$DB" | jq -r .data.data.username)
+      export FLYWAY_PASSWORD=$(echo "$DB" | jq -r .data.data.password)
+      echo "Vault: database login for $FLYWAY_USER received (the password is never printed)"
+    - flyway info                                    # before: which versions are pending
+    - flyway migrate                                 # apply them, in order, each in its own transaction
+    - flyway info                                    # after: everything Success
+
 container-image:            # not "image": that is a reserved top-level keyword (the default image for all jobs)
   stage: image
   image: docker:27
-  needs: [tests, sonar, trivy-deps]                  # the tested jar, a passed quality gate, no CRITICAL library
+  needs: [tests, sonar, trivy-deps, migrate]         # tested jar, passed gate, no CRITICAL library, database up to date
   services:
     - name: docker:27-dind                           # Docker-in-Docker: a Docker engine just for this job
       alias: docker

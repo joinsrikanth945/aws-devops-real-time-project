@@ -75,3 +75,14 @@ output "sonarqube_tunnel_command" {
   description = "Opens SonarQube on http://localhost:9000 through SSM."
   value       = var.enable_quality ? "aws ssm start-session --target ${module.quality_server[0].instance_id} --document-name AWS-StartPortForwardingSession --parameters \"portNumber=9000,localPortNumber=9000\"" : null
 }
+
+# ---------------------------------------------------------------- chapter 10
+output "db_address" {
+  description = "Private DNS name of PostgreSQL (port 5432)."
+  value       = var.enable_database ? module.database[0].address : null
+}
+
+output "db_tunnel_command" {
+  description = "Opens PostgreSQL on localhost:5432 through SSM, via the runner (the only server the database lets in)."
+  value       = var.enable_database ? "aws ssm start-session --target ${module.gitlab_runner[0].instance_id} --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters \"host=${module.database[0].address},portNumber=5432,localPortNumber=5432\"" : null
+}
