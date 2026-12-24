@@ -1,10 +1,10 @@
 # AWS DevOps Real-Time Project
 
-Source code for the **SreeKode Labs** YouTube series *AWS DevOps Real-Time Project*: one small app
+Source code for the **SreeKode Labs** YouTube series *AWS DevOps Real-Time Project: Zero to Production*: one small app
 (**TaskFlow**, Spring Boot) and the complete AWS platform around it, built chapter by chapter the way a real team
 would: infrastructure as code, a self-managed GitLab, a secure pipeline, EKS with GitOps, monitoring and operations.
 
-**Watch the series:** [YouTube playlist](https://youtube.com/playlist?list=PLfUROOHh2ZYo)
+**Watch the series:** [YouTube playlist](https://youtube.com/playlist?list=PLfUROOHh2ZYo). New here? Start with [Chapter 0: Start here](https://youtu.be/EHWja9M11k0).
 
 > Lab code for learning. Use your **own** AWS account made for this series, and destroy what you build.
 > Nothing here is meant to be run against a production account.
@@ -28,8 +28,9 @@ would: infrastructure as code, a self-managed GitLab, a secure pipeline, EKS wit
 
 | # | Chapter | Video | Guide | Tag | Code |
 |---|---|---|---|---|---|
+| 0 | Start here | [watch](https://youtu.be/EHWja9M11k0) | (video only) | - | - |
 | 1 | The map | [watch](https://youtu.be/79ff1srxSKo) | (video only) | `ch01-the-map` | - |
-| 2 | An account you can trust | [watch](https://youtu.be/4kbkal-5wNs) | [ch02-account](docs/chapters/ch02-account.md) | `ch02-account` | `cloudformation/account-baseline.yaml`, `scripts/ch02-*` |
+| 2 | An account you can trust | [watch](https://youtu.be/VAWfNSB60-w) | [ch02-account](docs/chapters/ch02-account.md) | `ch02-account` | `cloudformation/account-baseline.yaml`, `scripts/ch02-*` |
 | 3 | Network as code | 24 Dec 2026 | [ch03-network](docs/chapters/ch03-network.md) | `ch03-network` | `cloudformation/bootstrap.yaml`, `terraform/` |
 | 4 | The app | 31 Dec 2026 | [ch04-app](docs/chapters/ch04-app.md) | `ch04-app` | `app/`, `frontend/`, `local-lab/` |
 | 5 | Our own GitLab server | 7 Jan 2027 | [ch05-gitlab](docs/chapters/ch05-gitlab.md) | `ch05-gitlab` | `terraform/modules/gitlab-server/`, `ansible/` |
