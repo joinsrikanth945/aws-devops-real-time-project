@@ -36,31 +36,60 @@ Credentials are short-lived and refresh by themselves. If a command later says t
 🎥 Optional clip: `aws login` opening the browser, approving, then `aws sts get-caller-identity` (blur the account number).
 
 ## Part 4: the baseline as code (10 min)
+Every command is typed by hand, so you see each step. First look at the template:
 ```powershell
 cd D:\Projects\aws-devops-platform
-.\scripts\ch02-deploy-baseline.ps1 -Email you@example.com -Budget 30
+notepad cloudformation\account-baseline.yaml      # read it, close without saving
 ```
-(Git Bash alternative: `bash scripts/ch02-deploy-baseline.sh you@example.com 30`.)
 
-If PowerShell refuses to run scripts, allow local scripts for your user once:
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+If PowerShell ever says *"running scripts is disabled on this system"*, allow local scripts for your user once:
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   # answer Y
+Get-ExecutionPolicy                                   # RemoteSigned
+```
+
+Check the template, deploy it, and look at the outputs:
+```powershell
+aws cloudformation validate-template --template-body file://cloudformation/account-baseline.yaml --query Description --output text
+
+aws cloudformation deploy --stack-name awsdp-account-baseline --template-file cloudformation/account-baseline.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides Project=awsdp MultiRegionTrail=false --tags Project=awsdp Chapter=02
+# 2-4 minutes -> "Successfully created/updated stack - awsdp-account-baseline"
+
+aws cloudformation describe-stacks --stack-name awsdp-account-baseline --query "Stacks[0].Outputs[].[OutputKey,OutputValue]" --output table --color off
+```
+(`--color off` keeps tables readable in a blue PowerShell window.)
 
 The stack `awsdp-account-baseline` creates:
 
 | Resource | Why |
 |---|---|
-| Logs bucket (encrypted, versioned, private, TLS only, 90-day expiry) | One place for audit files |
+| Logs bucket (encrypted, versioned, private, HTTPS only, 90-day expiry) | One place for audit files |
 | CloudTrail: this Region + global services (IAM), log file validation | Who did what, and proof the files weren't changed |
 | AWS Config recorder (S3 buckets, security groups, EC2, RDS only) | History of how resources change, cheaply |
 | Config rules: public S3, unencrypted S3, open SSH, missing `Project` tag, CloudTrail enabled | Continuous checks |
-| Monthly budget (created by the script with the AWS CLI): email at 50% and 80% actual, 100% forecast | No surprise bills |
+
+**The budget, by hand in the console:** search **Budgets** -> **Create budget** -> Customize -> Cost budget ->
+name `awsdp-monthly`, Monthly, fixed **30 USD** -> **Configure alerts**: 50 % actual, 80 % actual,
+100 % forecasted, your email -> Create. Open the budget's **Alerts** tab: **Alerts (3)**.
+AWS sends a confirmation email to the address: click the link in it, or no alerts arrive.
+
+(The script `scripts\ch02-deploy-baseline.ps1 -Email you@example.com -Budget 30` does all of the above in one go,
+if you prefer.)
 
 📸 `02-stack-complete.png`: CloudFormation -> `awsdp-account-baseline` -> **Resources** tab, all CREATE_COMPLETE.
 
 ## Part 5: check it worked (15 min, mostly waiting)
-- CloudTrail -> **Event history** -> filter Event name = `CreateStack`.
-  📸 `02-cloudtrail-createstack.png` (blur the account number and IP addresses).
-- Config -> **Rules**. Results can take 10-15 minutes; refresh. `awsdp-cloudtrail-enabled` should be **Compliant**.
+- **CloudFormation** -> `awsdp-account-baseline`: CREATE_COMPLETE; **Events** lists every resource.
+- **S3** -> `awsdp-audit-logs-...`: Versioning **Enabled**; Permissions: Block all public access **On**;
+  bucket policy `DenyInsecureTransport` (no access without HTTPS).
+- **CloudTrail** -> Trails -> `awsdp-trail`: **Logging**, Multi-region trail **No** (new-sign-up accounts have one
+  home Region), Log file validation **Enabled**.
+- CloudTrail -> **Event history** -> filter **Event source** = `cloudformation.amazonaws.com`.
+  `deploy` works with change sets, so look for **ExecuteChangeSet** (there is no CreateStack event).
+  📸 `02-cloudtrail-deploy.png`.
+- **Config** -> **Rules** (results after 10-15 minutes; refresh). Expect 3 compliant, and
+  `awsdp-required-tags` **Noncompliant**: the account's *default security group*, created by AWS, has no
+  `Project` tag. That's Config doing its job. `awsdp-cloudtrail-enabled` is a periodic check and may show `-` at first.
   📸 `02-config-rules.png`.
 
 ## If something is blocked
