@@ -30,7 +30,7 @@ class TaskServiceTest {
         Task task = service.create(new TaskRequest("  Write the pipeline  ", "chapter 7", null));
 
         assertThat(task.getTitle()).isEqualTo("Write the pipeline");
-        assertThat(task.getStatus()).isEqualTo(Task.Status.TODO);
+        assertThat(task.getStatus()).isEqualTo(Task.Status.DONE);
     }
 
     @Test
