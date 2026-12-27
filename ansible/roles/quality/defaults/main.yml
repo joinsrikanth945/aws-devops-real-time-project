@@ -1,0 +1,22 @@
+# Chapter 9: SonarQube Community Build + its PostgreSQL, in Docker, on the quality server.
+quality_dir: /opt/quality
+quality_region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') | default('eu-north-1', true) }}"
+
+# Pinned versions: upgraded on purpose, never by surprise (lesson from chapter 8).
+quality_sonar_image: sonarqube:26.11.0.134175-community
+quality_postgres_image: postgres:16-alpine
+
+# Secrets in SSM Parameter Store (encrypted), never in files or on screen. Names may not start with "aws" or "ssm".
+quality_ssm_prefix: /quality/awsdp
+quality_admin_password_param: "{{ quality_ssm_prefix }}/sonar-admin-password"
+quality_db_password_param: "{{ quality_ssm_prefix }}/sonar-db-password"
+quality_token_param: "{{ quality_ssm_prefix }}/sonar-token"     # tools.yml copies it into Vault
+
+# The project and its quality gate
+quality_project_key: taskflow
+quality_project_name: TaskFlow
+quality_gate_name: TaskFlow
+quality_gate_conditions:              # the gate fails when one of these is true (overall code)
+  - { metric: coverage, op: LT, error: "50" }                  # less than 50 % of the code run by tests
+  - { metric: duplicated_lines_density, op: GT, error: "5" }   # more than 5 % duplicated lines
+quality_token_name: gitlab-ci         # a project analysis token: may analyse taskflow, nothing else

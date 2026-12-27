@@ -35,7 +35,7 @@ would: infrastructure as code, a self-managed GitLab, a secure pipeline, EKS wit
 | 5 | Our own GitLab server | 7 Jan 2027 | [ch05-gitlab](docs/chapters/ch05-gitlab.md) | `ch05-gitlab` | `terraform/modules/gitlab-server/`, `ansible/` |
 | 6 | Gitaly, backups and central runners | coming soon | [ch06-gitaly-backups-runners](docs/chapters/ch06-gitaly-backups-runners.md) | `ch06-gitaly-backups-runners` | `terraform/modules/gitlab-runner/`, `ansible/gitlab-*.yml`, `ansible/runner.yml` |
 | 7 | The first pipeline | coming soon | [ch07-the-first-pipeline](docs/chapters/ch07-the-first-pipeline.md) | `ch07-the-first-pipeline` | `.gitlab-ci.yml`, `ci/templates/` |
-| 8 | Artifacts and secrets | | | | Artifactory, Vault |
+| 8 | Artifacts and secrets | coming soon | [ch08-artifacts-and-secrets](docs/chapters/ch08-artifacts-and-secrets.md) | `ch08-artifacts-and-secrets` | `terraform/modules/tools-server/`, `ansible/tools.yml`, `app/Dockerfile.ci` |
 | 9 | Quality and security gates | | | | SonarQube, Trivy |
 | 10 | The database | | | | RDS, Flyway |
 | 11 | EKS with Terraform | | | | |

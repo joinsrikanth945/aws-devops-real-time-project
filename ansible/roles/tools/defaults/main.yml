@@ -15,6 +15,7 @@ tools_ci_password_param: "{{ tools_ssm_prefix }}/artifactory-ci-password"
 tools_db_password_param: "{{ tools_ssm_prefix }}/artifactory-db-password"
 tools_vault_unseal_param: "{{ tools_ssm_prefix }}/vault-unseal-key"
 tools_vault_root_param: "{{ tools_ssm_prefix }}/vault-root-token"
+tools_sonar_token_param: /quality/awsdp/sonar-token   # chapter 9: written by quality.yml, copied into Vault here
 
 # Artifactory: what the pipeline uses
 tools_ci_user: gitlab-ci

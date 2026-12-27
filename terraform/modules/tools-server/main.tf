@@ -1,5 +1,6 @@
-# Chapter 8: the tools server. Artifactory (JFrog Container Registry) and Vault run on it in Docker.
-# Private subnet, fixed private IP, no SSH. Only the runner may reach it, on 8082 (Artifactory) and 8200 (Vault).
+# A tools server: one private EC2 instance that runs tools in Docker (chapter 8: Artifactory + Vault,
+# chapter 9: SonarQube). Private subnet, fixed private IP, no SSH. Only the client security groups (the runner)
+# may reach it, and only on the ports given in var.ports.
 
 data "aws_ssm_parameter" "ubuntu" {
   name = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
@@ -32,7 +33,7 @@ resource "aws_iam_instance_profile" "this" {
 
 resource "aws_security_group" "this" {
   name        = "${var.name}-sg"
-  description = "Tools server: Artifactory 8082 and Vault 8200, from the runner only."
+  description = var.sg_description
   vpc_id      = var.vpc_id
   tags        = { Name = "${var.name}-sg" }
 }
@@ -44,25 +45,38 @@ resource "aws_vpc_security_group_egress_rule" "all_out" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# count, not for_each: the runner's security group ID is only known after it's created in the same apply.
-resource "aws_vpc_security_group_ingress_rule" "artifactory" {
-  count                        = length(var.client_security_group_ids)
-  security_group_id            = aws_security_group.this.id
-  description                  = "Artifactory (router, UI, Docker registry) from the runner"
-  ip_protocol                  = "tcp"
-  from_port                    = 8082
-  to_port                      = 8082
-  referenced_security_group_id = var.client_security_group_ids[count.index]
+# One rule per port and client. The keys ("8082-0") are known at plan time; the runner's security group ID
+# inside the value is only known after it's created in the same apply, which is fine for for_each values.
+locals {
+  ingress = {
+    for pair in setproduct(keys(var.ports), range(length(var.client_security_group_ids))) :
+    "${pair[0]}-${pair[1]}" => {
+      port        = tonumber(pair[0])
+      description = var.ports[pair[0]]
+      client      = var.client_security_group_ids[pair[1]]
+    }
+  }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "vault" {
-  count                        = length(var.client_security_group_ids)
+resource "aws_vpc_security_group_ingress_rule" "this" {
+  for_each                     = local.ingress
   security_group_id            = aws_security_group.this.id
-  description                  = "Vault API from the runner"
+  description                  = each.value.description
   ip_protocol                  = "tcp"
-  from_port                    = 8200
-  to_port                      = 8200
-  referenced_security_group_id = var.client_security_group_ids[count.index]
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  referenced_security_group_id = each.value.client
+}
+
+# Chapter 8 had one named rule per port; tell Terraform they moved, so it doesn't delete and recreate them.
+moved {
+  from = aws_vpc_security_group_ingress_rule.artifactory[0]
+  to   = aws_vpc_security_group_ingress_rule.this["8082-0"]
+}
+
+moved {
+  from = aws_vpc_security_group_ingress_rule.vault[0]
+  to   = aws_vpc_security_group_ingress_rule.this["8200-0"]
 }
 
 resource "aws_instance" "this" {
@@ -89,7 +103,7 @@ resource "aws_instance" "this" {
 
   tags = {
     Name = var.name
-    Role = "tools" # Ansible finds the tools server by this tag
+    Role = var.role # Ansible finds the server by this tag (group "tools", "quality", ...)
   }
 
   lifecycle {

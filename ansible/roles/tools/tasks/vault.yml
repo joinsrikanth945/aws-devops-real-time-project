@@ -86,7 +86,22 @@
   changed_when: false
   no_log: true
 
-- name: Policy taskflow-ci - read that one secret, nothing else
+- name: Read the SonarQube token (chapter 9; empty until quality.yml has run, never printed)
+  ansible.builtin.set_fact:
+    tools_sonar_token: >-
+      {{ lookup('amazon.aws.ssm_parameter', tools_sonar_token_param, decrypt=true, region=tools_region, on_missing='skip')
+         | default('', true) }}
+  no_log: true
+
+- name: The secret - SonarQube token for TaskFlow's pipeline (chapter 9)
+  ansible.builtin.command:
+    argv: [docker, exec, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, kv, put, secret/taskflow/sonar,
+           "token={{ tools_sonar_token }}"]
+  when: tools_sonar_token | length > 0
+  changed_when: false
+  no_log: true
+
+- name: Policy taskflow-ci - read TaskFlow's pipeline secrets, nothing else
   ansible.builtin.command:
     argv: [docker, exec, -i, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, policy, write, taskflow-ci, "-"]
     stdin: "{{ lookup('ansible.builtin.template', 'vault-policy.hcl.j2') }}"

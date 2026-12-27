@@ -14,3 +14,4 @@ groups:
   gitlab: ec2_tags.Role == "gitlab"
   gitlab_runner: ec2_tags.Role == "gitlab-runner"   # chapter 6
   tools: ec2_tags.Role == "tools"                   # chapter 8: Artifactory + Vault
+  quality: ec2_tags.Role == "quality"               # chapter 9: SonarQube

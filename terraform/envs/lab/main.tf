@@ -112,3 +112,24 @@ module "tools_server" {
 
   depends_on = [module.network]
 }
+
+# ---------------------------------------------------------------- chapter 9: SonarQube
+# The same module as the tools server, with its own role tag, port and address.
+module "quality_server" {
+  source = "../../modules/tools-server"
+  count  = var.enable_quality ? 1 : 0
+
+  name           = "${var.project}-quality"
+  role           = "quality"
+  ports          = { "9000" = "SonarQube (UI and API) from the runner" }
+  sg_description = "Quality server: SonarQube 9000, from the runner only."
+  vpc_id         = module.network.vpc_id
+  subnet_id      = module.network.private_subnet_ids[0]
+  private_ip     = cidrhost(module.network.private_subnet_cidrs[0], 51) # always 10.20.128.51 with the default VPC range
+  instance_type  = var.quality_instance_type
+  disk_gb        = 30
+
+  client_security_group_ids = [module.gitlab_runner[0].security_group_id]
+
+  depends_on = [module.network]
+}

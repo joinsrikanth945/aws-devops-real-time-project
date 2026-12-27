@@ -89,3 +89,20 @@ variable "tools_instance_type" {
   type        = string
   default     = "m7i-flex.large"
 }
+
+variable "enable_quality" {
+  description = "Chapter 9: the quality server with SonarQube (c7i-flex.large, ~$0.09/hour)."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_quality || var.enable_runner
+    error_message = "enable_quality = true needs enable_runner = true (only the runner may reach SonarQube)."
+  }
+}
+
+variable "quality_instance_type" {
+  description = "c7i-flex.large: 4 GiB for SonarQube (Java + its search engine) and its PostgreSQL."
+  type        = string
+  default     = "c7i-flex.large"
+}

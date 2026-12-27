@@ -1,0 +1,88 @@
+- name: Wait until the server answers through SSM
+  ansible.builtin.wait_for_connection:
+    timeout: 600
+
+# ---------------------------------------------------------------- passwords (SSM Parameter Store)
+# SonarQube wants 12+ characters with upper and lower case, a digit and a special character: the suffix guarantees that.
+- name: Create the passwords in SSM if they don't exist yet
+  community.aws.ssm_parameter:
+    name: "{{ item.name }}"
+    value: "{{ lookup('ansible.builtin.password', '/dev/null', length=28, chars=['ascii_letters', 'digits']) }}{{ item.suffix }}"
+    string_type: SecureString
+    overwrite_value: never
+    region: "{{ quality_region }}"
+  loop:
+    - { name: "{{ quality_admin_password_param }}", suffix: "-Sq1" }
+    - { name: "{{ quality_db_password_param }}", suffix: "" }
+  loop_control:
+    label: "{{ item.name }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  no_log: true
+
+- name: Read the passwords (on your computer, never printed)
+  ansible.builtin.set_fact:
+    quality_admin_password: "{{ lookup('amazon.aws.ssm_parameter', quality_admin_password_param, decrypt=true, region=quality_region) }}"
+    quality_db_password: "{{ lookup('amazon.aws.ssm_parameter', quality_db_password_param, decrypt=true, region=quality_region) }}"
+  no_log: true
+
+# ---------------------------------------------------------------- the server
+- name: Kernel settings SonarQube's search engine (Elasticsearch) needs
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-sonarqube.conf
+    content: |
+      vm.max_map_count=524288
+      fs.file-max=131072
+    mode: "0644"
+  notify: Apply the kernel settings
+
+- name: Apply the kernel settings now, before SonarQube starts
+  ansible.builtin.meta: flush_handlers
+
+- name: Install Docker and Docker Compose
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Start Docker now and at every boot
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Folder for the Compose file
+  ansible.builtin.file:
+    path: "{{ quality_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Docker Compose file (contains the database password, so only root may read it)
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ quality_dir }}/compose.yml"
+    mode: "0600"
+  no_log: true
+  notify: Restart SonarQube
+
+- name: Start SonarQube and PostgreSQL (the first time downloads about 1 GB of images)
+  ansible.builtin.command: docker compose -f {{ quality_dir }}/compose.yml up -d
+  args:
+    chdir: "{{ quality_dir }}"
+  register: quality_up
+  changed_when: "'Started' in quality_up.stderr or 'Created' in quality_up.stderr"
+
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: SonarQube's own settings
+  ansible.builtin.include_tasks: sonarqube.yml
+
+- name: Next steps
+  ansible.builtin.debug:
+    msg:
+      - 'SonarQube on http://{{ ansible_facts["default_ipv4"]["address"] }}:9000 (runner only). From your PC, terraform output -raw sonarqube_tunnel_command'
+      - "Admin password and the analysis token are in SSM Parameter Store under {{ quality_ssm_prefix }}/ (never printed here)"
+      - "Now run tools.yml once: it copies the token into Vault, where only main's pipeline can read it"
