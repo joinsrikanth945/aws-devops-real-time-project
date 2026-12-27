@@ -109,7 +109,12 @@ container-image:            # not "image": that is a reserved top-level keyword 
     # Artifactory: push the image, upload the jar
     - echo "$ART_PASS" | docker login "$REGISTRY" -u "$ART_USER" --password-stdin
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+    # The jar goes up with its fingerprints, so Artifactory can confirm it arrived undamaged
     - |
-      curl -sf -u "$ART_USER:$ART_PASS" -T app/dist/taskflow.jar \
+      JAR=app/dist/taskflow.jar
+      curl -sf -u "$ART_USER:$ART_PASS" -T "$JAR" \
+        -H "X-Checksum-Sha256: $(sha256sum "$JAR" | cut -d' ' -f1)" \
+        -H "X-Checksum-Sha1: $(sha1sum "$JAR" | cut -d' ' -f1)" \
+        -H "X-Checksum: $(md5sum "$JAR" | cut -d' ' -f1)" \
         "http://$REGISTRY/artifactory/taskflow-generic-local/taskflow/$CI_COMMIT_SHORT_SHA/taskflow.jar" | jq -r .downloadUri
     - docker logout "$REGISTRY"
