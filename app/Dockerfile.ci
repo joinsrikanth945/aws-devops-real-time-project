@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+# CI image build (chapter 8): reuses the jar the "tests" job already built and tested.
+# No Maven, no second test run: the pipeline copies the jar to app/dist/ first.
+# (app/Dockerfile still builds everything from source, for the local lab.)
+
+# ---- unpack the jar into layers
+FROM eclipse-temurin:21-jre-alpine AS extract
+WORKDIR /x
+COPY dist/taskflow.jar taskflow.jar
+RUN java -Djarmode=tools -jar taskflow.jar extract --layers --launcher --destination /extracted
+
+# ---- run
+FROM eclipse-temurin:21-jre-alpine
+# Run as a normal user, never root (the image scan in chapter 9 checks this).
+RUN addgroup -S app && adduser -S -G app -u 10001 app
+WORKDIR /app
+# Layers that change least go first, so rebuilds reuse the cached ones.
+COPY --from=extract /extracted/dependencies/ ./
+COPY --from=extract /extracted/spring-boot-loader/ ./
+COPY --from=extract /extracted/snapshot-dependencies/ ./
+COPY --from=extract /extracted/application/ ./
+USER 10001
+EXPOSE 8080
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=3 \
+  CMD wget -qO- http://localhost:8080/actuator/health/readiness || exit 1
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

@@ -1,0 +1,130 @@
+# Vault: initialise once, unseal, then configure everything by code.
+# Lab note: the unseal key and root token are kept encrypted in SSM Parameter Store.
+# Real teams use auto-unseal with AWS KMS and never keep a root token around.
+- name: Wait until Vault answers (sealed or not)
+  ansible.builtin.uri:
+    url: http://localhost:8200/v1/sys/health
+    status_code: [200, 429, 472, 473, 501, 503]   # 501 = not initialised, 503 = sealed
+  register: tools_vault_health
+  until: tools_vault_health.status in [200, 429, 472, 473, 501, 503]
+  retries: 30
+  delay: 5
+
+- name: Initialise Vault (only on a brand-new Vault; 1 key share, lab only)
+  ansible.builtin.command: docker exec vault vault operator init -key-shares=1 -key-threshold=1 -format=json
+  register: tools_vault_init
+  when: tools_vault_health.status == 501
+  changed_when: true
+  no_log: true
+
+- name: Keep the new unseal key in SSM (encrypted)
+  community.aws.ssm_parameter:
+    name: "{{ tools_vault_unseal_param }}"
+    value: "{{ (tools_vault_init.stdout | from_json).unseal_keys_b64[0] }}"
+    string_type: SecureString
+    overwrite_value: always
+    region: "{{ tools_region }}"
+  when: tools_vault_health.status == 501   # only right after the init above
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Keep the new root token in SSM (encrypted)
+  community.aws.ssm_parameter:
+    name: "{{ tools_vault_root_param }}"
+    value: "{{ (tools_vault_init.stdout | from_json).root_token }}"
+    string_type: SecureString
+    overwrite_value: always
+    region: "{{ tools_region }}"
+  when: tools_vault_health.status == 501   # only right after the init above
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Read the unseal key and root token (on your computer, never printed)
+  ansible.builtin.set_fact:
+    tools_vault_unseal_key: "{{ lookup('amazon.aws.ssm_parameter', tools_vault_unseal_param, decrypt=true, region=tools_region) }}"
+    tools_vault_root_token: "{{ lookup('amazon.aws.ssm_parameter', tools_vault_root_param, decrypt=true, region=tools_region) }}"
+  no_log: true
+
+- name: Unseal Vault (it starts sealed after every start)
+  ansible.builtin.command:
+    argv: [docker, exec, vault, vault, operator, unseal, "{{ tools_vault_unseal_key }}"]
+  when: tools_vault_health.status in [501, 503]
+  changed_when: true
+  no_log: true
+
+- name: Wait until Vault is unsealed and active
+  ansible.builtin.uri:
+    url: http://localhost:8200/v1/sys/health
+    status_code: [200]
+  register: tools_vault_ready
+  until: tools_vault_ready.status == 200
+  retries: 30
+  delay: 3
+
+# ---------------------------------------------------------------- configuration (as root, through the CLI in the container)
+- name: Which secret engines and login methods exist
+  ansible.builtin.command:
+    argv: [docker, exec, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, sh, -c,
+           "vault secrets list -format=json; echo '###'; vault auth list -format=json"]
+  register: tools_vault_lists
+  changed_when: false
+  no_log: true
+
+- name: Key-value store for secrets at secret/
+  ansible.builtin.command:
+    argv: [docker, exec, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, secrets, enable, -path=secret, kv-v2]
+  when: "'\"secret/\"' not in tools_vault_lists.stdout.split('###')[0]"
+  changed_when: true
+  no_log: true
+
+- name: The secret - Artifactory login for TaskFlow's pipeline
+  ansible.builtin.command:
+    argv: [docker, exec, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, kv, put, secret/taskflow/artifactory,
+           "username={{ tools_ci_user }}", "password={{ tools_ci_password }}"]
+  changed_when: false
+  no_log: true
+
+- name: Policy taskflow-ci - read that one secret, nothing else
+  ansible.builtin.command:
+    argv: [docker, exec, -i, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, policy, write, taskflow-ci, "-"]
+    stdin: "{{ lookup('ansible.builtin.template', 'vault-policy.hcl.j2') }}"
+  changed_when: false
+  no_log: true
+
+- name: Login method for GitLab jobs (JWT)
+  ansible.builtin.command:
+    argv: [docker, exec, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, auth, enable, jwt]
+  when: "'\"jwt/\"' not in tools_vault_lists.stdout.split('###')[1]"
+  changed_when: true
+  no_log: true
+
+- name: Trust GitLab's signing keys, and only tokens issued by our GitLab
+  ansible.builtin.command:
+    argv: [docker, exec, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, write, auth/jwt/config,
+           "jwks_url=http://{{ tools_gitlab_ip }}:8929/oauth/discovery/keys",
+           "bound_issuer={{ tools_gitlab_issuer }}"]
+  changed_when: false
+  no_log: true
+
+- name: Role taskflow-main - only main of root/taskflow (protected) gets the policy, for 5 minutes
+  ansible.builtin.command:
+    argv: [docker, exec, -i, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, write, auth/jwt/role/taskflow-main, "-"]
+    stdin: "{{ lookup('ansible.builtin.template', 'vault-role.json.j2') }}"
+  changed_when: false
+  no_log: true
+
+- name: Read the role back (no secrets in it)
+  ansible.builtin.command:
+    argv: [docker, exec, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, read, -format=json, auth/jwt/role/taskflow-main]
+  register: tools_vault_role
+  changed_when: false
+  no_log: true
+
+- name: Vault role taskflow-main
+  ansible.builtin.debug:
+    msg:
+      bound_audiences: "{{ (tools_vault_role.stdout | from_json).data.bound_audiences }}"
+      bound_claims: "{{ (tools_vault_role.stdout | from_json).data.bound_claims }}"
+      token_policies: "{{ (tools_vault_role.stdout | from_json).data.token_policies }}"

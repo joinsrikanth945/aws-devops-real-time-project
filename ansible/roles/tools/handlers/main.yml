@@ -1,0 +1,5 @@
+- name: Restart the tools
+  ansible.builtin.command: docker compose -f {{ tools_dir }}/compose.yml up -d --force-recreate
+  args:
+    chdir: "{{ tools_dir }}"
+  changed_when: true

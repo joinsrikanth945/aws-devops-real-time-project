@@ -1,3 +1,5 @@
 collections:
   - name: amazon.aws        # aws_ec2 inventory + aws_ssm connection
     version: ">=12.0.0,<13.0.0"
+  - name: community.aws     # chapter 8: ssm_parameter module (writes encrypted parameters)
+    version: ">=12.0.0,<13.0.0"

@@ -21,3 +21,8 @@ output "private_route_table_id" {
 output "nat_enabled" {
   value = var.enable_nat
 }
+
+output "private_subnet_cidrs" {
+  description = "Chapter 8: the tools server gets a fixed address inside the first private subnet."
+  value       = aws_subnet.private[*].cidr_block
+}

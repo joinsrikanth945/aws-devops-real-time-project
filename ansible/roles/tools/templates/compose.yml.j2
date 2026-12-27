@@ -1,0 +1,49 @@
+# Managed by Ansible (roles/tools). Artifactory (JFrog Container Registry) + its PostgreSQL, and Vault.
+services:
+  postgres:
+    container_name: postgres
+    image: {{ tools_postgres_image }}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: artifactory
+      POSTGRES_USER: artifactory
+      POSTGRES_PASSWORD: "{{ tools_db_password }}"
+    volumes:
+      - {{ tools_dir }}/postgres:/var/lib/postgresql/data
+
+  artifactory:
+    container_name: artifactory
+    image: {{ tools_artifactory_image }}
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      JF_SHARED_DATABASE_TYPE: postgresql
+      JF_SHARED_DATABASE_DRIVER: org.postgresql.Driver
+      JF_SHARED_DATABASE_URL: jdbc:postgresql://postgres:5432/artifactory
+      JF_SHARED_DATABASE_USERNAME: artifactory
+      JF_SHARED_DATABASE_PASSWORD: "{{ tools_db_password }}"
+      JF_ROUTER_ENTRYPOINTS_EXTERNALPORT: "8082"
+    ports:
+      - "8082:8082"
+    ulimits:
+      nofile:
+        soft: 32000
+        hard: 40000
+    volumes:
+      - {{ tools_dir }}/artifactory:/var/opt/jfrog/artifactory
+
+  vault:
+    container_name: vault
+    image: {{ tools_vault_image }}
+    restart: unless-stopped
+    command: server
+    cap_add:
+      - IPC_LOCK
+    environment:
+      VAULT_ADDR: http://127.0.0.1:8200
+    ports:
+      - "8200:8200"
+    volumes:
+      - {{ tools_dir }}/vault/config:/vault/config
+      - {{ tools_dir }}/vault/data:/vault/file

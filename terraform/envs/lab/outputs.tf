@@ -40,3 +40,23 @@ output "gitlab_data_volume_id" {
 output "runner_instance_id" {
   value = var.enable_runner ? module.gitlab_runner[0].instance_id : null
 }
+
+# ---------------------------------------------------------------- chapter 8
+output "tools_instance_id" {
+  value = var.enable_tools ? module.tools_server[0].instance_id : null
+}
+
+output "tools_private_ip" {
+  description = "Artifactory: http://<ip>:8082, Vault: http://<ip>:8200 (inside the VPC)."
+  value       = var.enable_tools ? module.tools_server[0].private_ip : null
+}
+
+output "artifactory_tunnel_command" {
+  description = "Opens Artifactory on http://localhost:8082 through SSM."
+  value       = var.enable_tools ? "aws ssm start-session --target ${module.tools_server[0].instance_id} --document-name AWS-StartPortForwardingSession --parameters \"portNumber=8082,localPortNumber=8082\"" : null
+}
+
+output "vault_tunnel_command" {
+  description = "Opens Vault on http://localhost:8200 through SSM."
+  value       = var.enable_tools ? "aws ssm start-session --target ${module.tools_server[0].instance_id} --document-name AWS-StartPortForwardingSession --parameters \"portNumber=8200,localPortNumber=8200\"" : null
+}

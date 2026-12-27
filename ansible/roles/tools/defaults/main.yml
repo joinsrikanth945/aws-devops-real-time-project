@@ -1,0 +1,27 @@
+# Chapter 8: the tools server (Artifactory = JFrog Container Registry, and Vault), all in Docker.
+tools_dir: /opt/tools
+tools_region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') | default('eu-north-1', true) }}"
+
+# Versions. Real teams pin exact versions and upgrade on purpose.
+tools_artifactory_image: releases-docker.jfrog.io/jfrog/artifactory-jcr:7.117.14   # pinned: "latest" got stuck on first start (jfconfig)
+tools_postgres_image: postgres:16-alpine
+tools_vault_image: hashicorp/vault:latest
+
+# Secrets live in SSM Parameter Store (encrypted), never in files or on screen.
+# Names may not start with "aws" or "ssm" (reserved by AWS).
+tools_ssm_prefix: /tools/awsdp
+tools_admin_password_param: "{{ tools_ssm_prefix }}/artifactory-admin-password"
+tools_ci_password_param: "{{ tools_ssm_prefix }}/artifactory-ci-password"
+tools_db_password_param: "{{ tools_ssm_prefix }}/artifactory-db-password"
+tools_vault_unseal_param: "{{ tools_ssm_prefix }}/vault-unseal-key"
+tools_vault_root_param: "{{ tools_ssm_prefix }}/vault-root-token"
+
+# Artifactory: what the pipeline uses
+tools_ci_user: gitlab-ci
+tools_docker_repo: taskflow-docker-local
+tools_generic_repo: taskflow-generic-local
+
+# Vault: who may read the Artifactory password (GitLab ID tokens)
+tools_gitlab_issuer: http://localhost:8929          # GitLab's external_url = the "iss" claim in its tokens
+tools_vault_audience: awsdp-vault                   # must match "aud" in .gitlab-ci.yml (id_tokens)
+tools_vault_project_path: root/taskflow

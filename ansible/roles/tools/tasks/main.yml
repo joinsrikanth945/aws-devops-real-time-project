@@ -1,0 +1,88 @@
+- name: Wait until the server answers through SSM
+  ansible.builtin.wait_for_connection:
+    timeout: 600
+
+- name: Find GitLab (Vault checks GitLab's job tokens against its signing keys)
+  ansible.builtin.assert:
+    that: groups['gitlab'] | default([]) | length == 1
+    fail_msg: "No running GitLab server found (tag Role=gitlab)."
+
+- name: GitLab's private address
+  ansible.builtin.set_fact:
+    tools_gitlab_ip: "{{ hostvars[groups['gitlab'][0]]['private_ip_address'] }}"
+
+- name: Passwords and keys (SSM Parameter Store)
+  ansible.builtin.include_tasks: secrets.yml
+
+# ---------------------------------------------------------------- Docker
+- name: Install Docker and Docker Compose
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Start Docker now and at every boot
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+# ---------------------------------------------------------------- folders and config
+- name: Folders for the tools
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default(item.owner | default('root')) }}"
+    mode: "0750"
+  loop:
+    - { path: "{{ tools_dir }}" }
+    - { path: "{{ tools_dir }}/postgres" }
+    - { path: "{{ tools_dir }}/artifactory", owner: "1030" }   # Artifactory runs as user 1030 in its image
+    - { path: "{{ tools_dir }}/vault/config", owner: "100", group: "1000" }   # Vault runs as user 100 (group 1000) in its image
+    - { path: "{{ tools_dir }}/vault/data", owner: "100", group: "1000" }
+
+- name: Docker Compose file (contains the database password, so only root may read it)
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ tools_dir }}/compose.yml"
+    mode: "0600"
+  no_log: true
+  notify: Restart the tools
+
+- name: Vault server configuration
+  ansible.builtin.template:
+    src: vault.hcl.j2
+    dest: "{{ tools_dir }}/vault/config/vault.hcl"
+    mode: "0644"
+  notify: Restart the tools
+
+- name: Start Artifactory, PostgreSQL and Vault (the first time downloads about 1.5 GB of images)
+  ansible.builtin.command: docker compose -f {{ tools_dir }}/compose.yml up -d
+  args:
+    chdir: "{{ tools_dir }}"
+  register: tools_up
+  changed_when: "'Started' in tools_up.stderr or 'Created' in tools_up.stderr"
+
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Artifactory
+  ansible.builtin.include_tasks: artifactory.yml
+
+- name: Vault
+  ansible.builtin.include_tasks: vault.yml
+
+- name: Next steps
+  ansible.builtin.debug:
+    msg:
+      - 'Artifactory on http://{{ ansible_default_ipv4.address }}:8082 (runner only). From your PC, terraform output -raw artifactory_tunnel_command'
+      - 'Vault on http://{{ ansible_default_ipv4.address }}:8200 (runner only). From your PC, terraform output -raw vault_tunnel_command'
+      - 'Admin password and Vault root token are in SSM Parameter Store under {{ tools_ssm_prefix }}/ (never printed here)'
+      - "Pipeline user '{{ tools_ci_user }}' in Artifactory: {{ tools_ci_user_msg }}"
+  vars:
+    tools_ci_user_msg: >-
+      {{ 'logs in with the SSM password' if tools_ci_user_check.status == 200 else
+         'cannot log in yet. Create it in the web UI with the SSM password, and give it permission on '
+         ~ tools_docker_repo ~ ' and ' ~ tools_generic_repo }}

@@ -71,3 +71,21 @@ variable "runner_instance_type" {
   type        = string
   default     = "t3.small"
 }
+
+# ---------------------------------------------------------------- chapter 8
+variable "enable_tools" {
+  description = "Chapter 8: the tools server with Artifactory and Vault (m7i-flex.large, ~$0.10/hour)."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.enable_tools || var.enable_runner
+    error_message = "enable_tools = true needs enable_runner = true (only the runner may reach the tools server)."
+  }
+}
+
+variable "tools_instance_type" {
+  description = "m7i-flex.large: 8 GiB for Artifactory (Java), PostgreSQL and Vault."
+  type        = string
+  default     = "m7i-flex.large"
+}
