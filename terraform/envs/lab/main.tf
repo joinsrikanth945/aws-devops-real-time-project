@@ -133,3 +133,17 @@ module "quality_server" {
 
   depends_on = [module.network]
 }
+
+# ---------------------------------------------------------------- chapter 10: the database
+module "database" {
+  source = "../../modules/database"
+  count  = var.enable_database ? 1 : 0
+
+  name       = var.project
+  vpc_id     = module.network.vpc_id
+  subnet_ids = module.network.private_subnet_ids # both private subnets: RDS needs two availability zones
+
+  client_security_group_ids = [module.gitlab_runner[0].security_group_id]
+
+  depends_on = [module.network]
+}

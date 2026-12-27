@@ -101,6 +101,30 @@
   changed_when: false
   no_log: true
 
+- name: Find TaskFlow's database (chapter 10; no result until it exists)
+  amazon.aws.rds_instance_info:
+    filters:
+      db-instance-id: "{{ tools_db_identifier }}"
+    region: "{{ tools_region }}"
+  delegate_to: localhost
+  become: false
+  register: tools_db
+
+- name: Read the database login RDS keeps in Secrets Manager (never printed)
+  ansible.builtin.set_fact:
+    tools_db_login: "{{ lookup('amazon.aws.secretsmanager_secret', tools_db.instances[0].master_user_secret.secret_arn, region=tools_region) | from_json }}"
+  when: tools_db.instances | length > 0
+  no_log: true
+
+- name: The secret - database login for TaskFlow's migrations (chapter 10)
+  ansible.builtin.command:
+    argv: [docker, exec, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, kv, put, secret/taskflow/database,
+           "url=jdbc:postgresql://{{ tools_db.instances[0].endpoint.address }}:5432/taskflow?sslmode=require",
+           "username={{ tools_db_login.username }}", "password={{ tools_db_login.password }}"]
+  when: tools_db.instances | length > 0
+  changed_when: false
+  no_log: true
+
 - name: Policy taskflow-ci - read TaskFlow's pipeline secrets, nothing else
   ansible.builtin.command:
     argv: [docker, exec, -i, -e, "VAULT_TOKEN={{ tools_vault_root_token }}", vault, vault, policy, write, taskflow-ci, "-"]
