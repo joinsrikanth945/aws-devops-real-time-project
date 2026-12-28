@@ -32,7 +32,7 @@ spec:
               app: taskflow
       containers:
         - name: api
-          image: 10.20.128.50:8082/taskflow-docker-local/taskflow-api:9a813ec7
+          image: 10.20.128.50:8082/taskflow-docker-local/taskflow-api:11b7f1c9
           ports:
             - containerPort: 8080
           readinessProbe:                # traffic only when ready

@@ -12,7 +12,7 @@ spec:
     - name: artifactory                  # the gitlab-ci login for Artifactory (created with kubectl, never in Git)
   containers:
     - name: api
-      image: 10.20.128.50:8082/taskflow-docker-local/taskflow-api:9a813ec7   # the image main's pipeline pushed
+      image: 10.20.128.50:8082/taskflow-docker-local/taskflow-api:11b7f1c9   # the image main's pipeline pushed
       ports:
         - containerPort: 8080
       readinessProbe:                    # "ready for traffic?" (the same endpoint the image's HEALTHCHECK uses)
