@@ -27,30 +27,30 @@ app\pom.xml                           JaCoCo 0.8.14 (coverage report); Spring Bo
 .gitlab-ci.yml                        stage quality: sonar (main) + trivy-deps (all); container-image scans the image before the push
 ```
 
-## 0. Every new PowerShell window
-As in chapter 8 (profile, region, `ANSIBLE_SSM_BUCKET`, `GITLAB_BACKUP_BUCKET`). Ansible:
-```powershell
-docker run --rm -v "${PWD}\ansible:/ansible" -v "$env:USERPROFILE\.aws:/root/.aws" -w /ansible -e AWS_PROFILE -e AWS_REGION -e ANSIBLE_SSM_BUCKET -e GITLAB_BACKUP_BUCKET awsdp-ansible ansible-playbook <playbook>.yml
-```
+## 0. Before you start
+One-time setup from chapter 8 done (`AWS_PROFILE`, region, `.env`). Open PowerShell in `D:\Projects\aws-devops-platform`,
+sign in if needed (`aws login --profile awsdp`). Playbooks run with `docker compose run --rm ansible <playbook>.yml`.
 
 ## 1. Everything from chapter 8 back
-Servers stopped: `aws ec2 start-instances`, wait 3 minutes, run `tools.yml` (Vault starts sealed).
+Servers stopped: `aws ec2 start-instances`, wait 3 minutes, Run `docker compose run --rm ansible tools.yml` (Vault starts sealed).
 Destroyed: chapter 8 steps 1 to 4 (apply, GitLab + restore + runner, `tools.yml`, the Artifactory user and permission by hand).
 
 ## 2. The quality server
 Add `enable_quality = true` to `terraform.tfvars`.
 ```powershell
-terraform -chdir=terraform/envs/lab init "-backend-config=backend.hcl"     # a new module block needs init once
-terraform -chdir=terraform/envs/lab plan "-out=tfplan"
-terraform -chdir=terraform/envs/lab apply "tfplan"
+cd terraform\envs\lab
+terraform init           # a new module block needs init once
+terraform plan
+terraform apply          # type yes
+cd ..\..\..
 ```
 Expected: `Plan: 7 to add, 0 to change, 0 to destroy`, and `artifactory[0] has moved to this["8082-0"]`, `vault[0] has moved to
-this["8200-0"]` (same rules, new names). Wait until four servers are `Online` (`aws ssm describe-instance-information`).
+this["8200-0"]` (same rules, new names). Wait until four servers are `Online` (AWS console -> Systems Manager -> Fleet Manager).
 
 ## 3. SonarQube
-Run `quality.yml` (first time about 8 minutes). Expected: `TaskFlow fails when: [new_coverage LT 80, new_duplicated_lines_density GT 3,
+Run `docker compose run --rm ansible quality.yml` (first time about 8 minutes). Expected: `TaskFlow fails when: [new_coverage LT 80, new_duplicated_lines_density GT 3,
 new_security_hotspots_reviewed LT 100, new_violations GT 0, coverage LT 50, duplicated_lines_density GT 5]` and
-`Token 'gitlab-ci' for taskflow: new, stored in SSM`. Then run `tools.yml` once: "The secret - SonarQube token" shows `ok`.
+`Token 'gitlab-ci' for taskflow: new, stored in SSM`. Then Run `docker compose run --rm ansible tools.yml` once: "The secret - SonarQube token" shows `ok`.
 
 ## 4. The pipeline
 ```powershell
@@ -68,10 +68,8 @@ git push gitlab spring-boot-4.0.10
 ```
 Create the merge request, click **Set to auto-merge**. Main then runs green: SonarQube "Passed" (97.3 % coverage, 0 issues,
 0 % duplication), the image scan reports some HIGH findings in BusyBox and 0 CRITICAL, and the image is pushed.
-Look at SonarQube: `sonarqube_tunnel_command`, `http://localhost:9000`, user `admin`, password from SSM:
-```powershell
-aws ssm get-parameter --name /quality/awsdp/sonar-admin-password --with-decryption --query Parameter.Value --output text | Set-Clipboard
-```
+Look at SonarQube: tunnel from the lab folder, `iex (terraform output -raw sonarqube_tunnel_command)`, then `http://localhost:9000`,
+user `admin`. The password: AWS console -> Parameter Store -> `/quality/awsdp/sonar-admin-password` -> Show.
 
 ## 5. Break it on purpose: Text4Shell
 ```powershell
@@ -89,9 +87,9 @@ git push gitlab --delete try-text4shell
 ```
 
 ## 6. Backup, push, destroy
-Close the tunnels, run `gitlab-backup.yml`, `git push origin main`, then `terraform -chdir=terraform/envs/lab destroy`
+Close the tunnels, Run `docker compose run --rm ansible gitlab-backup.yml`, `git push origin main`, then in `terraform\envs\lab`: `terraform destroy`
 (51 resources) and the checks from chapter 6 (no servers, no NAT gateway, no loose disks).
-Next time, `quality.yml` sees that SonarQube is new: it creates a new token and replaces it in SSM; run `tools.yml` after it.
+Next time, `quality.yml` sees that SonarQube is new: it creates a new token and replaces it in SSM; Run `docker compose run --rm ansible tools.yml` after it.
 
 ## Pitfalls we hit
 - **`Module not installed`** after adding `module "quality_server"`: every new module block needs `terraform init` once.

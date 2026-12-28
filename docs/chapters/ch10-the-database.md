@@ -33,11 +33,9 @@ app\src\main\resources\application.yml   flyway enabled, ddl-auto: validate (Hib
                                    container-image now needs migrate too
 ```
 
-## 0. Every new PowerShell window
-As in chapter 8 (profile, region, `ANSIBLE_SSM_BUCKET`, `GITLAB_BACKUP_BUCKET`). Ansible:
-```powershell
-docker run --rm -v "${PWD}\ansible:/ansible" -v "$env:USERPROFILE\.aws:/root/.aws" -w /ansible -e AWS_PROFILE -e AWS_REGION -e ANSIBLE_SSM_BUCKET -e GITLAB_BACKUP_BUCKET awsdp-ansible ansible-playbook <playbook>.yml
-```
+## 0. Before you start
+One-time setup from chapter 8 done (`AWS_PROFILE`, region, `.env`). Open PowerShell in `D:\Projects\aws-devops-platform`,
+sign in if needed (`aws login --profile awsdp`). Playbooks run with `docker compose run --rm ansible <playbook>.yml`.
 
 ## 1. Everything from chapter 9 back
 Destroyed: chapter 9 steps 1 to 3 (apply, GitLab + restore + runner, `tools.yml`, `quality.yml`, `tools.yml` again).
@@ -45,32 +43,29 @@ Destroyed: chapter 9 steps 1 to 3 (apply, GitLab + restore + runner, `tools.yml`
 ## 2. The database
 Add `enable_database = true` to `terraform.tfvars` (it needs `enable_runner = true`: only the runner may reach the database).
 ```powershell
-terraform -chdir=terraform/envs/lab init "-backend-config=backend.hcl"     # new module block
-terraform -chdir=terraform/envs/lab plan "-out=tfplan"
-terraform -chdir=terraform/envs/lab apply "tfplan"
+cd terraform\envs\lab
+terraform init           # new module block
+terraform plan
+terraform apply          # type yes
+cd ..\..\..
 ```
-RDS takes about 5 to 8 minutes. Check it:
-```powershell
-aws rds describe-db-instances --db-instance-identifier awsdp-taskflow --query "DBInstances[0].{status:DBInstanceStatus,engine:Engine,version:EngineVersion,class:DBInstanceClass}" --output table --color off
-```
-Expected: `available`, `postgres`, `17.x`, `db.t4g.micro`.
+RDS takes about 5 to 8 minutes. Check it in the AWS console -> RDS -> Databases -> `awsdp-taskflow`:
+Status `Available`, engine PostgreSQL 17, class db.t4g.micro.
 
 ## 3. The login into Vault
-Run `tools.yml`. The new tasks find the database, read the login RDS keeps in Secrets Manager and write it to Vault:
+Run `docker compose run --rm ansible tools.yml`. The new tasks find the database, read the login RDS keeps in Secrets Manager and write it to Vault:
 "The secret - database login" shows `changed`. Nobody ever sees the password.
 
 ## 4. Look at the empty database (optional, but good to see)
 The database lets in only the runner, so we tunnel through it. Use **local port 15432** if Postgres already runs on your PC (5432 is taken).
+Second window, from the lab folder: `terraform output -raw db_tunnel_command`, copy it, change `localPortNumber=5432` to `15432`, run it.
+The password: AWS console -> Secrets Manager -> the secret starting with `rds!db-` -> Retrieve secret value -> copy `password`.
+First window:
 ```powershell
-terraform -chdir=terraform/envs/lab output -raw db_tunnel_command     # copy it, change localPortNumber=5432 to 15432, run it in a second window
+docker run --rm -it postgres:17-alpine psql "host=host.docker.internal port=15432 dbname=taskflow user=taskflow_admin sslmode=require"
 ```
-In the first window (the password comes from Secrets Manager into a variable, never onto the screen):
-```powershell
-$arn = aws rds describe-db-instances --db-instance-identifier awsdp-taskflow --query "DBInstances[0].MasterUserSecret.SecretArn" --output text
-$env:PGPASSWORD = (aws secretsmanager get-secret-value --secret-id $arn --query SecretString --output text | ConvertFrom-Json).password
-docker run --rm -it -e PGPASSWORD postgres:17-alpine psql "host=host.docker.internal port=15432 dbname=taskflow user=taskflow_admin sslmode=require"
-```
-`\dt` shows `Did not find any relations`: an empty database. `\q` to leave. `Remove-Item Env:PGPASSWORD` afterwards.
+Paste the password when psql asks for it.
+`\dt` shows `Did not find any relations`: an empty database. `\q` to leave.
 
 ## 5. The pipeline migrates
 ```powershell
@@ -99,13 +94,13 @@ git push gitlab main
 (`flyway repair` would make Flyway accept the edited file; that's for real emergencies, not for hiding a mistake.)
 
 ## 8. Backup, push, destroy
-Close the tunnel, run `gitlab-backup.yml`, `git push origin main`, then `terraform -chdir=terraform/envs/lab destroy` and the checks
+Close the tunnel, Run `docker compose run --rm ansible gitlab-backup.yml`, `git push origin main`, then in `terraform\envs\lab`: `terraform destroy` and the checks
 from chapter 6. The database is deleted too (`skip_final_snapshot`, lab only). Next time Flyway simply applies V1 and V2 again on the new database.
 
 ## Pitfalls we hit
 - **`psql: server does not support SSL`**: we weren't talking to RDS at all, but to another PostgreSQL already running on the PC
   on port 5432. Tunnel to local port **15432** instead.
-- **Pasting the password into psql inside Docker didn't work**: pass it as the `PGPASSWORD` environment variable (`-e PGPASSWORD`).
+- **Pasting the password into psql**: Ctrl+V works; nothing is shown while you paste, then press Enter.
 - **The tunnel closed after about 20 minutes idle**: SSM ends idle sessions. Just start it again.
 - **New CRITICAL CVE-2026-118028 in tomcat-embed-core 11.0.27** (published after chapter 9): until Spring Boot ships the fix,
   override the version in `pom.xml`: `<tomcat.version>11.0.29</tomcat.version>`. Remove the override when Spring Boot catches up.

@@ -109,3 +109,6 @@ Both should print nothing.
   `Remove-Item env:AWS_ACCESS_KEY_ID, env:AWS_SECRET_ACCESS_KEY, env:AWS_SESSION_TOKEN, env:AWS_CREDENTIAL_EXPIRATION`
 - **Clicking inside a PowerShell window pauses it** ("Select" in the title). Press Esc, or turn off QuickEdit Mode (title bar -> Properties).
 - **A stray `+` or `>>` when pasting** breaks the line: paste one command at a time.
+- **`failed to connect to the docker API ... dockerDesktopLinuxEngine`**: Docker Desktop isn't running. Start it, wait until it says "Engine running", check with `docker version`.
+- **`Failed to get bucket region ... Invalid bucket name ""`**: `$env:ANSIBLE_SSM_BUCKET` is empty, usually because it's a new PowerShell window. Set it again (step 0) and check it with `$env:ANSIBLE_SSM_BUCKET` before running the playbook.
+- **No "Sign-up restrictions" in Admin -> Settings -> General**: newer GitLab calls it **New user account restrictions**; untick **Allow new user accounts**.

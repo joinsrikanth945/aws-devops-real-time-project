@@ -31,13 +31,13 @@ would: infrastructure as code, a self-managed GitLab, a secure pipeline, EKS wit
 | 0 | Start here | [watch](https://youtu.be/EHWja9M11k0) | (video only) | - | - |
 | 1 | The map | [watch](https://youtu.be/79ff1srxSKo) | (video only) | `ch01-the-map` | - |
 | 2 | An account you can trust | [watch](https://youtu.be/VAWfNSB60-w) | [ch02-account](docs/chapters/ch02-account.md) | `ch02-account` | `cloudformation/account-baseline.yaml`, `scripts/ch02-*` |
-| 3 | Network as code | coming soon | [ch03-network](docs/chapters/ch03-network.md) | `ch03-network` | `cloudformation/bootstrap.yaml`, `terraform/` |
-| 4 | The app | coming soon | [ch04-app](docs/chapters/ch04-app.md) | `ch04-app` | `app/`, `frontend/`, `local-lab/` |
-| 5 | Our own GitLab server | coming soon | [ch05-gitlab](docs/chapters/ch05-gitlab.md) | `ch05-gitlab` | `terraform/modules/gitlab-server/`, `ansible/` |
-| 6 | Gitaly, backups and central runners | coming soon | [ch06-gitaly-backups-runners](docs/chapters/ch06-gitaly-backups-runners.md) | `ch06-gitaly-backups-runners` | `terraform/modules/gitlab-runner/`, `ansible/gitlab-*.yml`, `ansible/runner.yml` |
-| 7 | The first pipeline | coming soon | [ch07-the-first-pipeline](docs/chapters/ch07-the-first-pipeline.md) | `ch07-the-first-pipeline` | `.gitlab-ci.yml`, `ci/templates/` |
-| 8 | Artifacts and secrets | coming soon | [ch08-artifacts-and-secrets](docs/chapters/ch08-artifacts-and-secrets.md) | `ch08-artifacts-and-secrets` | `terraform/modules/tools-server/`, `ansible/tools.yml`, `app/Dockerfile.ci` |
-| 9 | Quality and security gates | coming soon | [ch09-quality-and-security-gates](docs/chapters/ch09-quality-and-security-gates.md) | `ch09-quality-and-security-gates` | `ansible/quality.yml`, `.gitlab-ci.yml` (sonar, trivy) |
+| 3 | Network as code | [out now](https://www.youtube.com/playlist?list=PLfUROOHh2ZYo) | [ch03-network](docs/chapters/ch03-network.md) | `ch03-network` | `cloudformation/bootstrap.yaml`, `terraform/` |
+| 4 | The app | [28 Dec](https://www.youtube.com/playlist?list=PLfUROOHh2ZYo) | [ch04-app](docs/chapters/ch04-app.md) | `ch04-app` | `app/`, `frontend/`, `local-lab/` |
+| 5 | Our own GitLab server | [29 Dec](https://www.youtube.com/playlist?list=PLfUROOHh2ZYo) | [ch05-gitlab](docs/chapters/ch05-gitlab.md) | `ch05-gitlab` | `terraform/modules/gitlab-server/`, `ansible/` |
+| 6 | Gitaly, backups and central runners | [30 Dec](https://www.youtube.com/playlist?list=PLfUROOHh2ZYo) | [ch06-gitaly-backups-runners](docs/chapters/ch06-gitaly-backups-runners.md) | `ch06-gitaly-backups-runners` | `terraform/modules/gitlab-runner/`, `ansible/gitlab-*.yml`, `ansible/runner.yml` |
+| 7 | The first pipeline | [31 Dec](https://www.youtube.com/playlist?list=PLfUROOHh2ZYo) | [ch07-the-first-pipeline](docs/chapters/ch07-the-first-pipeline.md) | `ch07-the-first-pipeline` | `.gitlab-ci.yml`, `ci/templates/` |
+| 8 | Artifacts and secrets | [1 Jan](https://www.youtube.com/playlist?list=PLfUROOHh2ZYo) | [ch08-artifacts-and-secrets](docs/chapters/ch08-artifacts-and-secrets.md) | `ch08-artifacts-and-secrets` | `terraform/modules/tools-server/`, `ansible/tools.yml`, `app/Dockerfile.ci` |
+| 9 | Quality and security gates | [2 Jan](https://www.youtube.com/playlist?list=PLfUROOHh2ZYo) | [ch09-quality-and-security-gates](docs/chapters/ch09-quality-and-security-gates.md) | `ch09-quality-and-security-gates` | `ansible/quality.yml`, `.gitlab-ci.yml` (sonar, trivy) |
 | 10 | The database | coming soon | [ch10-the-database](docs/chapters/ch10-the-database.md) | `ch10-the-database` | `terraform/modules/database/`, `app/src/main/resources/db/migration/`, `.gitlab-ci.yml` (migrate) |
 | 11 | EKS with Terraform | coming soon | [ch11-eks-with-terraform](docs/chapters/ch11-eks-with-terraform.md) | `ch11-eks-with-terraform` | `terraform/modules/eks/`, `k8s/` |
 | 12 | GitOps with Flux | | | | |

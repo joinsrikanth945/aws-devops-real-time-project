@@ -34,6 +34,7 @@ aws sts get-caller-identity --query Arn --output text   # signed in? if not: aws
 Tip: add `--color off` to commands with `--output table` so the tables are readable.
 
 ## 1. Bootstrap stack (CloudFormation)
+If the stack already exists (for example from the setup), `deploy` says "No changes to deploy": that's fine.
 ```powershell
 aws cloudformation deploy --stack-name awsdp-bootstrap --template-file cloudformation\bootstrap.yaml --parameter-overrides Project=awsdp --tags Project=awsdp Chapter=03
 aws cloudformation set-stack-policy --stack-name awsdp-bootstrap --stack-policy-body file://cloudformation/policies/bootstrap-stack-policy.json
@@ -81,6 +82,8 @@ Expected: **DRIFTED**, `LifecycleConfiguration/Rules/0/ExpirationInDays  30  5`.
 ```powershell
 cd terraform\envs\lab
 Copy-Item terraform.tfvars.example terraform.tfvars      # first time only
+# Chapter 3 builds only the network: in terraform.tfvars every enable_... setting must be false.
+# Coming back from a later chapter? Set them to false first, or plan wants GitLab, the database and EKS too.
 terraform init "-backend-config=backend.hcl"
 terraform validate
 terraform plan "-out=tfplan"

@@ -130,3 +130,7 @@ Check as in chapter 6, step 8: no servers, no NAT, no loose disks; the backups s
 - **"You must select different branches"** when creating a merge request: the branch hasn't been pushed yet (`git push gitlab break-a-test`).
 - **Auto DevOps**: without your own `.gitlab-ci.yml`, GitLab may start its own pipeline. Switch the default off before the first push.
 - **Docker-in-Docker starts empty every time**: the image job downloads Java and Maven libraries again. Chapter 8 stops building the jar twice.
+- **Your `main` is ahead of chapter 7** (later chapters' pipeline needs Vault, Artifactory, SonarQube): push the chapter 7 version only, `git push gitlab ch07-the-first-pipeline^{commit}:refs/heads/main`. Your local files stay as they are.
+- **The web editor's commit went to `main`** instead of a new branch: choose **Commit to a new branch** in the commit box. To undo a bad commit on `main`: Commits -> the commit -> Options -> Revert.
+- **`git credential reject` says "missing protocol field"** in Windows PowerShell: skip it; a refused old token is forgotten and the next push asks again.
+- **"Close merge request"** is in the **⋮** menu at the top right of the merge request in newer GitLab.
