@@ -125,6 +125,25 @@ sonar:
       -Dsonar.host.url="$SONAR_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.projectKey=taskflow
       -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
 
+# Chapter 13: the CloudFormation templates are checked before anyone deploys them, on every branch.
+# cfn-lint: is it valid CloudFormation? cfn-guard: does it follow the team's rules (cloudformation/rules)?
+cfn-checks:
+  stage: quality
+  image: python:3.12-slim
+  needs: []
+  variables:
+    GUARD_VERSION: "3.2.0"
+  rules:
+    - changes: [cloudformation/**/*]
+  script:
+    - pip install --quiet --root-user-action=ignore cfn-lint
+    - cfn-lint cloudformation/static-site.yaml
+    - >
+      python -c "import urllib.request, tarfile, io; tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(
+      'https://github.com/aws-cloudformation/cloudformation-guard/releases/download/$GUARD_VERSION/cfn-guard-v3-x86_64-ubuntu-latest.tar.gz'
+      ).read())).extractall('/tmp')"
+    - /tmp/cfn-guard-v3-x86_64-ubuntu-latest/cfn-guard validate -d cloudformation/static-site.yaml -r cloudformation/rules/static-site.guard --show-summary all
+
 # Chapter 10: Flyway applies the new numbered SQL files in app/src/main/resources/db/migration to RDS, once each,
 # and refuses if an applied file was changed afterwards (checksum). Main only: the DB login comes from Vault.
 migrate:
