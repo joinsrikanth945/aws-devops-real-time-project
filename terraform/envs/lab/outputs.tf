@@ -23,6 +23,11 @@ output "gitlab_instance_id" {
   value = var.enable_gitlab ? module.gitlab_server[0].instance_id : null
 }
 
+output "gitlab_git_url" {
+  description = "Chapter 12: where Flux, inside the VPC, clones TaskFlow's repository."
+  value       = var.enable_gitlab ? "http://${module.gitlab_server[0].private_ip}:8929/root/taskflow.git" : null
+}
+
 output "gitlab_tunnel_command" {
   description = "Opens the GitLab web page on http://localhost:8929 through SSM (no open ports)."
   value       = var.enable_gitlab ? "aws ssm start-session --target ${module.gitlab_server[0].instance_id} --document-name AWS-StartPortForwardingSession --parameters \"portNumber=8929,localPortNumber=8929\"" : null

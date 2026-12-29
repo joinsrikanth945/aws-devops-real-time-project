@@ -67,6 +67,8 @@ module "gitlab_server" {
   allowed_security_group_ids = concat(
     var.enable_runner ? [module.gitlab_runner[0].security_group_id] : [],
     var.enable_tools ? [module.tools_server[0].security_group_id] : [],
+    # Chapter 12: Flux, inside the cluster, reads the Git repository.
+    var.enable_eks ? [module.eks[0].cluster_security_group_id] : [],
   )
 
   # The NAT gateway and its route must exist before the server boots, or the SSM agent can't register.
@@ -147,7 +149,11 @@ module "database" {
   vpc_id     = module.network.vpc_id
   subnet_ids = module.network.private_subnet_ids # both private subnets: RDS needs two availability zones
 
-  client_security_group_ids = [module.gitlab_runner[0].security_group_id]
+  # The runner (migrations, tunnel), and from chapter 12 the EKS nodes: TaskFlow's pods keep their data here.
+  client_security_group_ids = concat(
+    [module.gitlab_runner[0].security_group_id],
+    var.enable_eks ? [module.eks[0].cluster_security_group_id] : []
+  )
 
   depends_on = [module.network]
 }

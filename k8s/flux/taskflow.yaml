@@ -1,0 +1,29 @@
+# Chapter 12: GitOps. Flux watches TaskFlow's repository in GitLab and keeps the cluster equal to k8s/apps/taskflow on main.
+# GITLAB_URL: replace with the value of `terraform output -raw gitlab_git_url` (GitLab's private address, inside the VPC).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: taskflow
+  namespace: flux-system
+spec:
+  interval: 1m                     # look at Git every minute
+  url: http://10.20.136.98:8929/root/taskflow.git
+  ref:
+    branch: main                   # only what was merged to main gets deployed
+  secretRef:
+    name: gitlab-deploy-token      # read-only deploy token (created with kubectl, never in Git)
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: taskflow
+  namespace: flux-system
+spec:
+  interval: 1m                     # compare the cluster with Git every minute, and fix any difference
+  sourceRef:
+    kind: GitRepository
+    name: taskflow
+  path: ./k8s/apps/taskflow
+  prune: true                      # removed from Git -> removed from the cluster
+  wait: true                       # "Ready" only when the pods are ready
+  timeout: 3m
