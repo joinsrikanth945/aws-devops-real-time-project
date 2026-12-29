@@ -1,0 +1,17 @@
+# Ansible in a container, so nothing is installed on Windows.
+#   docker compose run --rm ansible gitlab.yml        (any playbook name)
+# One-time setup: copy .env.example to .env and put your AWS account number in it.
+services:
+  ansible:
+    build: ./ansible
+    image: awsdp-ansible
+    working_dir: /ansible
+    entrypoint: ["ansible-playbook"]
+    volumes:
+      - ./ansible:/ansible
+      - ${USERPROFILE:-~}/.aws:/root/.aws
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:-awsdp}
+      AWS_REGION: ${AWS_REGION:-eu-north-1}
+      ANSIBLE_SSM_BUCKET: awsdp-lab-artifacts-${AWS_ACCOUNT_ID}-${AWS_REGION:-eu-north-1}
+      GITLAB_BACKUP_BUCKET: awsdp-gitlab-backups-${AWS_ACCOUNT_ID}-${AWS_REGION:-eu-north-1}
